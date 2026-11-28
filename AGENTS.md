@@ -1,4 +1,4 @@
-# AGENTS.md — doc-veil 项目规范
+# AGENTS.md — data-mask 项目规范
 
 ## 项目定位
 - **一句话定义**：面向职场个人用户的「纯本地零上传」通用文档脱敏与大模型结果一键还原工作台。
@@ -13,7 +13,7 @@
 
 ## 目录结构约定
 ```text
-doc-veil/
+data-mask/
 ├── AGENTS.md          # 本文件：项目定位、硬约束与协作约定（单份源头，不建 GEMINI.md）
 ├── README.md          # 产品说明书（固定信息表 + 四节结构）
 ├── CHANGELOG.md       # 产品视角倒序迭代日志
