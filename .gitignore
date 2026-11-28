@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Dependencies & Build
+node_modules/
+dist/
+build/
+.vite/
+
+# Logs & Cache
+*.log
+.cache/
+
+# Env & Local Secrets
+.env
+.env.local
+.env.*.local
+
+# Local scratch & test outputs
+.local-run/
+tmp/
