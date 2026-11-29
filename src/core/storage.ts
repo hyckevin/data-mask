@@ -1,0 +1,222 @@
+import { generateSafeScaleFactor } from './masker';
+import type { ProjectWorkspace } from './types';
+
+const DB_NAME = 'data-mask-local-vault';
+const DB_VERSION = 1;
+const STORE_PROJECTS = 'projects';
+const FALLBACK_KEY = 'data-mask-projects-fallback-v1';
+
+export function createEmptyProject(name: string): ProjectWorkspace {
+  const now = Date.now();
+  return {
+    id: `proj_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    name: name.trim() || '默认工作空间',
+    createdAt: now,
+    updatedAt: now,
+    entities: [],
+    moneyScale: {
+      enabled: true,
+      factor: generateSafeScaleFactor(),
+    },
+    customRules: [],
+    antiDriftHeader: true,
+    docHistory: [],
+  };
+}
+
+function openVaultDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
+          db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function loadAllProjects(): Promise<ProjectWorkspace[]> {
+  const db = await openVaultDb();
+  if (!db) {
+    try {
+      const raw = localStorage.getItem(FALLBACK_KEY);
+      return raw ? (JSON.parse(raw) as ProjectWorkspace[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readonly');
+    const store = tx.objectStore(STORE_PROJECTS);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const list = (req.result as ProjectWorkspace[]).sort((a, b) => b.updatedAt - a.updatedAt);
+      resolve(list);
+    };
+    req.onerror = () => resolve([]);
+  });
+}
+
+export async function saveProject(project: ProjectWorkspace): Promise<void> {
+  const updated: ProjectWorkspace = { ...project, updatedAt: Date.now() };
+  const db = await openVaultDb();
+  if (!db) {
+    const list = await loadAllProjects();
+    const next = list.filter((p) => p.id !== updated.id);
+    next.unshift(updated);
+    localStorage.setItem(FALLBACK_KEY, JSON.stringify(next));
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    tx.objectStore(STORE_PROJECTS).put(updated);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  const db = await openVaultDb();
+  if (!db) {
+    const list = await loadAllProjects();
+    localStorage.setItem(
+      FALLBACK_KEY,
+      JSON.stringify(list.filter((p) => p.id !== projectId))
+    );
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    tx.objectStore(STORE_PROJECTS).delete(projectId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function wipeAllLocalVaultData(): Promise<void> {
+  try {
+    localStorage.removeItem(FALLBACK_KEY);
+  } catch {
+    // ignore
+  }
+  const db = await openVaultDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    tx.objectStore(STORE_PROJECTS).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+/* ==================== Web Crypto PBKDF2 + AES-GCM Encrypted Vault Export / Import ==================== */
+
+interface EncryptedVaultEnvelope {
+  format: 'data-mask-vault-v1';
+  kdf: 'PBKDF2-SHA256';
+  iterations: number;
+  cipher: 'AES-256-GCM';
+  exportedAt: string;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(b64);
+  const buffer = new ArrayBuffer(binary.length);
+  const out = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+async function deriveAesKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+/** Encrypt a project mapping vault locally using Web Crypto PBKDF2 + AES-256-GCM */
+export async function exportEncryptedVault(project: ProjectWorkspace, password: string): Promise<string> {
+  if (!password || password.length < 4) {
+    throw new Error('加密密码至少需要 4 位字符');
+  }
+  const iterations = 120000;
+  const salt = new Uint8Array(new ArrayBuffer(16));
+  const iv = new Uint8Array(new ArrayBuffer(12));
+  crypto.getRandomValues(salt);
+  crypto.getRandomValues(iv);
+
+  const key = await deriveAesKey(password, salt, iterations);
+  const plainBytes = new TextEncoder().encode(JSON.stringify(project));
+  const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainBytes);
+
+  const envelope: EncryptedVaultEnvelope = {
+    format: 'data-mask-vault-v1',
+    kdf: 'PBKDF2-SHA256',
+    iterations,
+    cipher: 'AES-256-GCM',
+    exportedAt: new Date().toISOString(),
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(cipherBuf)),
+  };
+  return JSON.stringify(envelope, null, 2);
+}
+
+/** Decrypt a .dmvault backup file locally */
+export async function importEncryptedVault(jsonText: string, password: string): Promise<ProjectWorkspace> {
+  let envelope: EncryptedVaultEnvelope;
+  try {
+    envelope = JSON.parse(jsonText) as EncryptedVaultEnvelope;
+  } catch {
+    throw new Error('文件格式无效，请选择 data-mask 导出的 .dmvault 备份文件');
+  }
+  if (envelope.format !== 'data-mask-vault-v1' || !envelope.salt || !envelope.iv || !envelope.ciphertext) {
+    throw new Error('不支持的加密字典版本或文件已损坏');
+  }
+
+  const salt = base64ToBytes(envelope.salt);
+  const iv = base64ToBytes(envelope.iv);
+  const cipherBytes = base64ToBytes(envelope.ciphertext);
+  const key = await deriveAesKey(password, salt, envelope.iterations || 120000);
+
+  try {
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
+    const parsed = JSON.parse(new TextDecoder().decode(plainBuf)) as ProjectWorkspace;
+    if (!parsed || !Array.isArray(parsed.entities)) {
+      throw new Error('解密后的数据结构不完整');
+    }
+    return {
+      ...parsed,
+      id: `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      updatedAt: Date.now(),
+    };
+  } catch {
+    throw new Error('解密失败：密码错误或备份文件已被篡改');
+  }
+}

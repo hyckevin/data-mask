@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    #bg { fill: #1B1D20; }
+    .accent { fill: #D97736; }
+    .mark { fill: #ECEEF1; }
+    @media (prefers-color-scheme: light) {
+      #bg { fill: #ECEEF1; }
+      .accent { fill: #BD6226; }
+      .mark { fill: #1B1D20; }
+    }
+  </style>
+  <rect id="bg" width="32" height="32" rx="6" />
+  <rect class="accent" x="12" y="6" width="14" height="16" rx="2.5" />
+  <rect class="mark" x="6" y="10" width="14" height="16" rx="2.5" />
+</svg>

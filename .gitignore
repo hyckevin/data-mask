@@ -17,5 +17,7 @@ build/
 .env.*.local
 
 # Local scratch & test outputs
+.run/
 .local-run/
 tmp/
+.gstack/
