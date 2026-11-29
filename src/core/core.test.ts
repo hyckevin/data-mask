@@ -302,4 +302,39 @@ describe('data-mask core engine', () => {
     expect(updatedB.entities[0].placeholder).toBe('【公司A】');
     expect(updatedB.entities[0].aliases).toEqual(['星海智造', '星海']);
   });
+
+  it('cleanly parses Chinese limited partnership legal agreements without swallowing prefixes or boilerplate', () => {
+    const lpa = [
+      '本协议由周明远和北京云帆投资管理有限公司签署，住所地北京市海淀区中关村大街10号A座501室。',
+      '1.1本协议，是指《深圳市星辰投资合伙企业(有限合伙)有限合伙协议》；',
+      '1.4普通合伙人，是指深圳市星辰投资合伙企业(有限合伙)的唯一普通合伙人北京云帆投资管理有限公司；',
+      '1.6执行事务合伙人，是指深圳市星辰投资合伙企业（有限合伙）的唯一执行事务合伙人北京云帆投资管理有限公司；',
+      '1.11蓝鲸投资公司，是指深圳市蓝鲸投资发展有限公司；',
+      '全体合伙人承诺向有限合伙企业缴付出资，决定共同投资设立深圳市星辰投资合伙企业(有限合伙)。',
+      '甲方是在北京注册成立且有效存续的有限责任公司，有权参与选择承办有限合伙企业审计业务的会计师事务所。',
+    ].join('\n');
+
+    const dets = detectLayer1(lpa);
+    const ents = syncDetectionsToEntities(dets, []);
+    const orgs = ents.filter((e) => e.category === 'org');
+    const people = ents.filter((e) => e.category === 'person');
+    const contacts = ents.filter((e) => e.category === 'contact');
+
+    // Exactly 3 distinct orgs, zero boilerplate false positives, zero prefix swallowing!
+    expect(orgs.map((o) => o.canonical).sort()).toEqual([
+      '北京云帆投资管理有限公司',
+      '深圳市星辰投资合伙企业(有限合伙)',
+      '深圳市蓝鲸投资发展有限公司',
+    ]);
+    // Full-width & half-width parens auto-merged as alias
+    const lpEnt = orgs.find((o) => o.canonical.includes('星辰'));
+    expect(lpEnt?.aliases).toContain('深圳市星辰投资合伙企业（有限合伙）');
+    // Legal definition short name auto-merged as alias
+    const whaleEnt = orgs.find((o) => o.canonical.includes('蓝鲸'));
+    expect(whaleEnt?.aliases).toContain('蓝鲸投资公司');
+    // Preamble person cleanly extracted
+    expect(people.map((p) => p.canonical)).toContain('周明远');
+    // Address stripped of leading "住所地"
+    expect(contacts.map((c) => c.canonical)).toContain('北京市海淀区中关村大街10号A座501室');
+  });
 });

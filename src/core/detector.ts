@@ -14,7 +14,6 @@ export function isValidChineseIdCard(id: string): boolean {
   return checkMap[sum % 11] === id[17].toUpperCase();
 }
 
-/** Validate payment card using Luhn algorithm */
 function isValidLuhn(digits: string): boolean {
   if (!/^\d{16,19}$/.test(digits)) return false;
   let sum = 0;
@@ -31,11 +30,58 @@ function isValidLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-const ORG_STOP_PREFIXES = [
+/**
+ * Leading role phrases, prepositions & legal clause connectors that must NEVER be swallowed into a company name.
+ * Ordered longest-first for greedy clean trimming.
+ */
+const ORG_LEAD_CUTTERS = [
+  '唯一执行事务合伙人',
+  '唯一普通合伙人',
+  '执行事务合伙人',
+  '普通合伙人',
+  '有限合伙人',
+  '基金管理人',
+  '基金托管人',
+  '资产管理人',
+  '法定代表人',
+  '本协议由',
+  '本合同由',
+  '定向投资于',
+  '共同投资于',
   '关于向',
   '关于与',
   '关于对',
-  '关于',
+  '投资于',
+  '甲方为',
+  '乙方为',
+  '丙方为',
+  '丁方为',
+  '标的公司',
+  '目标公司',
+  '关联公司',
+  '母公司',
+  '子公司',
+  '合作方',
+  '供应商',
+  '托管人',
+  '监管人',
+  '管理人',
+  '担保人',
+  '借款人',
+  '出借人',
+  '转让方',
+  '受让方',
+  '投资方',
+  '融资方',
+  '发行人',
+  '承销人',
+  '甲方',
+  '乙方',
+  '丙方',
+  '丁方',
+  '客户',
+  '是指',
+  '系指',
   '拟向',
   '拟与',
   '拟对',
@@ -44,37 +90,40 @@ const ORG_STOP_PREFIXES = [
   '联合',
   '协同',
   '代表',
-  '甲方为',
-  '乙方为',
-  '丙方为',
-  '甲方',
-  '乙方',
-  '丙方',
-  '客户',
-  '供应商',
-  '合作方',
-  '标的公司',
-  '目标公司',
-  '母公司',
-  '子公司',
+  '关于',
+  '认缴',
+  '实缴',
+  '设立',
+  '成立',
+  '发起',
+  '签署',
+  '签订',
+  '本协议',
+  '本合同',
   '由',
   '向',
   '与',
+  '和',
+  '及',
   '对',
+  '于',
   '给',
   '在',
   '将',
-  '及',
-  '和',
+  '把',
+  '被',
   '为',
   '致',
   '从',
   '经',
   '系',
   '即',
+  '指',
   '拟',
   '含',
   '就',
+  '的',
+  '之',
 ];
 
 const ORG_GENERIC_BLACKLIST = new Set([
@@ -83,7 +132,17 @@ const ORG_GENERIC_BLACKLIST = new Set([
   '股份有限公司',
   '科技有限公司',
   '集团有限公司',
-  '集团有限公司',
+  '投资有限公司',
+  '投资管理有限公司',
+  '管理有限公司',
+  '合伙企业',
+  '有限合伙企业',
+  '普通合伙企业',
+  '有限合伙',
+  '普通合伙',
+  '投资合伙企业',
+  '投资中心',
+  '管理中心',
   '标的公司',
   '目标公司',
   '甲方公司',
@@ -102,8 +161,16 @@ const ORG_GENERIC_BLACKLIST = new Set([
   '商业银行',
   '人民银行',
   '事务所',
+  '会计师事务所',
+  '律师事务所',
   '研究院',
 ]);
+
+/** Boilerplate legal clause fragments that indicate descriptive text, NOT a real entity name */
+const ORG_BOILERPLATE_RE =
+  /(?:注册成立|有效存续|依法设立|合法存续|依法成立|参与选择|承办|审计业务|合伙事务|符合条件|任何|其他|上述|前述|下述|相关|有关|各类|所有|全部|以下|以上|协议|合同|条款|规定|办法|法律|法规|之规定|所列|之一|或者|以及|并且|但是|如果|除非|应当|可以|不得|已经|尚未|或)/;
+
+const ADDRESS_LEAD_RE = /^(?:住所地|注册地址|办公地址|联系地址|通信地址|通讯地址|送达地址|住址|地址)[：:为是\s]*/;
 
 const COMMON_SURNAMES =
   '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳酆鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣贲邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍郤璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公欧阳司马东方皇甫上官慕容诸葛';
@@ -117,9 +184,18 @@ const PERSON_NON_NAMES = new Set([
   '申请人',
   '汇报人',
   '牵头人',
+  '合伙人',
+  '管理人',
+  '托管人',
+  '监管人',
   '本公司',
   '甲方',
   '乙方',
+  '丙方',
+  '下列',
+  '各方',
+  '双方',
+  '三方',
   '总金额',
   '人民币',
   '供应商',
@@ -130,29 +206,96 @@ const PERSON_NON_NAMES = new Set([
   '董事会',
   '委员会',
   '联合体',
+  '本协议',
+  '本合同',
 ]);
 
-function trimOrgLead(raw: string): { trimmed: string; leadOffset: number } {
+/** Clean an organization candidate by cutting leading clause numbers, unmatched parens, prepositions & legal roles */
+export function cleanOrgCandidate(raw: string): { trimmed: string; leadOffset: number } {
   let s = raw;
   let offset = 0;
+
+  // 1. Cut after any unmatched closing parenthesis/bracket/quote (e.g. "有限合伙)的唯一普通合伙人北京安盛...")
+  const closingIdx = (() => {
+    let depth = 0;
+    let lastUnmatched = -1;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '(' || ch === '（') depth++;
+      else if (ch === ')' || ch === '）') {
+        if (depth === 0) lastUnmatched = i;
+        else depth--;
+      }
+    }
+    return lastUnmatched;
+  })();
+  if (closingIdx !== -1 && s.length - closingIdx - 1 >= 4) {
+    s = s.slice(closingIdx + 1);
+    offset += closingIdx + 1;
+  }
+
+  // 2. Iteratively trim clause numbers, punctuation, internal separators & legal role prefixes
   let changed = true;
   while (changed) {
     changed = false;
-    for (const p of ORG_STOP_PREFIXES) {
-      if (s.startsWith(p) && s.length - p.length >= 4) {
-        s = s.slice(p.length);
-        offset += p.length;
+
+    // Leading digits / clause numbers / punctuation
+    const numLead = s.match(/^(?:\d+(?:\.\d+)*|[（(《「“"【：:、，,\s])+/);
+    if (numLead && s.length - numLead[0].length >= 4) {
+      s = s.slice(numLead[0].length);
+      offset += numLead[0].length;
+      changed = true;
+      continue;
+    }
+
+    // Internal hard punctuation (except matched parentheses at end like (有限合伙))
+    const punctIdx = s.search(/[：:、，,。；;《》「」“”"\s]/);
+    if (punctIdx !== -1 && s.length - punctIdx - 1 >= 4) {
+      s = s.slice(punctIdx + 1);
+      offset += punctIdx + 1;
+      changed = true;
+      continue;
+    }
+
+    // Internal "和" / "与" / "及" / "的" / "由" / "于" / "指" preceded by a non-org clause (e.g. "黄昊杰和北京安盛...")
+    const internalCut = s.match(
+      /^.{1,16}?(?:唯一执行事务合伙人|唯一普通合伙人|执行事务合伙人|普通合伙人|有限合伙人|本协议由|本合同由|决定共同投资设立|共同投资设立|投资设立|决定设立|定向投资于|投资于|是指|系指|设立|[和与及由的])/
+    );
+    if (internalCut && s.length - internalCut[0].length >= 4) {
+      const tail = s.slice(internalCut[0].length);
+      if (!ORG_GENERIC_BLACKLIST.has(tail)) {
+        s = tail;
+        offset += internalCut[0].length;
         changed = true;
-        break;
+        continue;
       }
     }
-    const colonIdx = s.search(/[：:、，,（(「【\s]/);
-    if (colonIdx !== -1 && s.length - colonIdx - 1 >= 4) {
-      s = s.slice(colonIdx + 1);
-      offset += colonIdx + 1;
-      changed = true;
+
+    // Leading stop words & roles
+    for (const p of ORG_LEAD_CUTTERS) {
+      if (s.startsWith(p) && s.length - p.length >= 4) {
+        const tail = s.slice(p.length);
+        if (!ORG_GENERIC_BLACKLIST.has(tail)) {
+          s = tail;
+          offset += p.length;
+          changed = true;
+          break;
+        }
+      }
     }
   }
+
+  // 3. Reject if unmatched open paren remains at start
+  const openCount = (s.match(/[（(]/g) || []).length;
+  const closeCount = (s.match(/[）)]/g) || []).length;
+  if (openCount > closeCount) {
+    const firstOpen = s.search(/[（(]/);
+    if (firstOpen !== -1 && s.length - firstOpen - 1 >= 4) {
+      s = s.slice(firstOpen + 1);
+      offset += firstOpen + 1;
+    }
+  }
+
   return { trimmed: s, leadOffset: offset };
 }
 
@@ -165,7 +308,7 @@ function escapeRegExp(s: string): string {
  * 1. Existing enabled project entities & aliases (highest priority)
  * 2. Custom user word rules
  * 3. High-precision regexes (contact / IDs / amounts)
- * 4. Chinese workplace entity heuristics (companies / project codenames / contextual names)
+ * 4. Chinese workplace & legal entity heuristics (companies / partnerships / project codenames / contextual names)
  */
 export function detectLayer1(
   text: string,
@@ -190,7 +333,6 @@ export function detectLayer1(
     }
   }
 
-  // Sort longest first to give priority in later resolution
   knownTerms.sort((a, b) => b.term.length - a.term.length);
   for (const { term, category, source } of knownTerms) {
     let idx = 0;
@@ -237,64 +379,125 @@ export function detectLayer1(
   // Email
   addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, 'contact', 0.99);
 
-  // Mainland China mobile (11 digits, not surrounded by digits)
+  // Mainland China mobile
   addRegex(/(?<!\d)(?:\+?86[-\s]?)?(1[3-9]\d{9})(?!\d)/g, 'contact', 0.98);
 
   // Mainland China landline
   addRegex(/(?<!\d)(0\d{2,3}-\d{7,8})(?!\d)/g, 'contact', 0.95);
 
   // 18-digit Chinese ID card (checksum validated)
-  addRegex(/(?<!\d)([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![\dXx])/g, 'contact', 0.99, (m) =>
-    isValidChineseIdCard(m[1])
+  addRegex(
+    /(?<!\d)([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![\dXx])/g,
+    'contact',
+    0.99,
+    (m) => isValidChineseIdCard(m[1])
   );
 
-  // Unified Social Credit Code (18 chars, e.g., 91310000MA1K3XYZ12)
+  // Unified Social Credit Code (18 chars)
   addRegex(/(?<![A-Z0-9])(9[123]\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?![A-Z0-9])/g, 'contact', 0.98);
 
-  // Bank / Payment card numbers (16-19 digits, optional spaces/dashes, Luhn verified)
+  // Bank / Payment card numbers (Luhn verified)
   addRegex(/(?<!\d)(\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4,7})(?!\d)/g, 'contact', 0.96, (m) => {
     const clean = m[1].replace(/[-\s]/g, '');
     return isValidLuhn(clean);
   });
 
-  // IPv4 address (often internal server endpoints)
-  addRegex(/(?<!\d)((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?!\d)/g, 'contact', 0.92);
+  // IPv4 address
+  addRegex(
+    /(?<!\d)((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?!\d)/g,
+    'contact',
+    0.92
+  );
 
   // 3. Financial Amounts & Currency
-  // Match forms like: ¥1,280 万 / ￥450.5万元 / RMB 3,200,000 / USD 250,000 / $12.5M / 1,280万元 / 3.5亿元
   addRegex(
     /(?:(?:¥|￥|RMB\s*|CNY\s*|USD\s*|\$|€|£)\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*(?:万|亿|千|百万|元|万元|亿元|美元|港元|欧元|K|M|B))?|\d{1,3}(?:,\d{3})*(?:\.\d+)?\s*(?:万元|亿元|万美金|万美元|万港元|元人民币|万元人民币|万\b|亿\b))/g,
     'money',
     0.96,
     (m) => {
       const s = m[0].trim();
-      // Exclude trivial single digits without currency symbol like "1万" -> keep if >=2 digits or currency symbol
       return /[¥￥$€£]|RMB|CNY|USD|\d{2,}|\./.test(s);
     }
   );
 
-  // 4. Chinese Workplace Heuristics
-  // 4a. Organization / Company names with standard corporate suffixes
+  // 4. Chinese Workplace & Legal Heuristics
+  // 4a. Companies, Limited Partnerships, Funds, Investment Centers, Law/Audit Firms, Banks
   const orgRe =
-    /[\u4e00-\u9fa5A-Za-z0-9（）()·]{2,26}?(?:有限责任公司|股份有限公司|集团有限公司|科技有限公司|信息技术有限公司|咨询有限公司|投资管理有限公司|基金管理有限公司|资产管理有限公司|供应链有限公司|生物科技有限公司|人工智能有限公司|半导体有限公司|新能源有限公司|网络科技有限公司|电子商务有限公司|有限公司|控股集团|投资集团|科技集团|研究院|律师事务所|会计师事务所|证券公司|基金合伙企业)/g;
+    /[\u4e00-\u9fa5A-Za-z0-9（）()·]{2,32}?(?:(?:投资|管理|咨询|科技|股权|基金|创业|实业|商业|资产)合伙企业(?:[（(](?:有限合伙|普通合伙|特殊普通合伙)[）)])?|合伙企业[（(](?:有限合伙|普通合伙|特殊普通合伙)[）)]|投资中心(?:[（(](?:有限合伙|普通合伙)[）)])?|管理中心(?:[（(](?:有限合伙|普通合伙)[）)])?|股权投资基金(?:[（(](?:有限合伙|普通合伙)[）)])?|投资基金(?:[（(](?:有限合伙|普通合伙)[）)])?|有限责任公司|股份有限公司|集团有限公司|科技有限公司|信息技术有限公司|咨询有限公司|投资管理有限公司|投资发展有限公司|基金管理有限公司|资产管理有限公司|商业管理有限公司|企业管理有限公司|供应链有限公司|生物科技有限公司|人工智能有限公司|半导体有限公司|新能源有限公司|网络科技有限公司|电子商务有限公司|实业有限公司|贸易有限公司|信托有限公司|有限公司|控股集团|投资集团|科技集团|研究院|律师事务所|会计师事务所|证券公司)/g;
+
+  const detectedOrgs = new Set<string>();
   let om: RegExpExecArray | null;
   while ((om = orgRe.exec(text)) !== null) {
-    const { trimmed, leadOffset } = trimOrgLead(om[0]);
+    const { trimmed, leadOffset } = cleanOrgCandidate(om[0]);
     if (trimmed.length < 4 || ORG_GENERIC_BLACKLIST.has(trimmed)) continue;
-    // Do not include placeholder tokens like 【公司A】
+    if (/(?:有限|普通|特殊普通)合伙企业$/.test(trimmed)) continue;
+    if (ORG_BOILERPLATE_RE.test(trimmed)) continue;
     if (trimmed.includes('【') || trimmed.includes('】')) continue;
+    detectedOrgs.add(trimmed);
     raw.push({
       start: om.index + leadOffset,
       end: om.index + om[0].length,
       text: trimmed,
       category: 'org',
       source: 'heuristic',
-      confidence: 0.9,
+      confidence: 0.91,
     });
   }
 
+  // 4a-bis. Legal definition short names & abbreviations:
+  // e.g. "1.11顺金泰投资公司，是指深圳市顺金泰投资发展有限公司" OR "星海智造科技有限公司（简称「星海智造」）"
+  const defRe =
+    /(?:^|[\n；;。]|(?:\d+(?:\.\d+)+))\s*([\u4e00-\u9fa5A-Za-z0-9]{2,12})[，,]\s*(?:是指|系指)\s*[《「“"]?([\u4e00-\u9fa5A-Za-z0-9（）()·]{4,36})/gm;
+  let dm: RegExpExecArray | null;
+  while ((dm = defRe.exec(text)) !== null) {
+    const shortName = dm[1];
+    const targetPhrase = dm[2];
+    if (!shortName || ORG_GENERIC_BLACKLIST.has(shortName)) continue;
+    if (/^(?:本协议|本合同|合伙企业|有限合伙企业|普通合伙人|有限合伙人|执行事务合伙人|合伙人|监管人|托管人|管理人|出资额|认缴|实缴)/.test(shortName)) {
+      continue;
+    }
+    const pointsToDetectedOrg = [...detectedOrgs].some((org) => targetPhrase.startsWith(org));
+    if (pointsToDetectedOrg) {
+      const hits = findExactOccurrences(text, shortName);
+      for (const h of hits) {
+        raw.push({
+          start: h.start,
+          end: h.end,
+          text: shortName,
+          category: 'org',
+          source: 'heuristic',
+          confidence: 0.9,
+        });
+      }
+    }
+  }
+
+  const abbrRe =
+    /([\u4e00-\u9fa5A-Za-z0-9（）()·]{4,32})[（(]\s*(?:以下)?简称[：:\s「“"『]*([\u4e00-\u9fa5A-Za-z0-9]{2,12})[」”"』\s]*[）)]/g;
+  let am: RegExpExecArray | null;
+  while ((am = abbrRe.exec(text)) !== null) {
+    const abbr = am[2];
+    if (!abbr || ORG_GENERIC_BLACKLIST.has(abbr)) continue;
+    if (/^(?:甲方|乙方|丙方|丁方|合伙企业|有限合伙|普通合伙人|有限合伙人|执行事务合伙人|本协议|本合同)$/.test(abbr)) {
+      continue;
+    }
+    const { trimmed } = cleanOrgCandidate(am[1]);
+    if (detectedOrgs.has(trimmed)) {
+      const hits = findExactOccurrences(text, abbr);
+      for (const h of hits) {
+        raw.push({
+          start: h.start,
+          end: h.end,
+          text: abbr,
+          category: 'org',
+          source: 'heuristic',
+          confidence: 0.9,
+        });
+      }
+    }
+  }
+
   // 4b. Project codenames
-  // Explicit pattern: 项目代号/项目名称/代号/项目为 + 「...」 or word
   addRegex(
     /(?:项目代号|项目名称|专项代号|内部代号|代号)[为是：:\s]*[「“"『]?([\u4e00-\u9fa5A-Za-z0-9_-]{2,14})[」”"』]?/g,
     'proj',
@@ -302,7 +505,6 @@ export function detectLayer1(
     (m) => !m[1].includes('【') && !['如下', '待定', '未定', '暂无', '见下'].includes(m[1]),
     1
   );
-  // Pattern like 「北极星二期」 / 北极星二期项目 / 昆仑专项
   addRegex(
     /(?:[「『]([\u4e00-\u9fa5A-Za-z0-9]{2,10}(?:一期|二期|三期|计划|专项|工程|项目))[」』]|([\u4e00-\u9fa5]{2,5}(?:一期|二期|三期|专项))(?=[项目，。、；\s）)]|$))/g,
     'proj',
@@ -312,7 +514,6 @@ export function detectLayer1(
       return Boolean(v && !['第一期', '第二期', '第三期', '上一期', '下一期', '本一期', '该专项'].includes(v));
     }
   );
-  // Fix group capture for second branch of proj regex above
   for (let i = raw.length - 1; i >= 0; i--) {
     const item = raw[i];
     if (item.category === 'proj' && (item.text.startsWith('「') || item.text.startsWith('『'))) {
@@ -322,19 +523,23 @@ export function detectLayer1(
     }
   }
 
-  // 4c. Contextual Chinese person names (preceded by role/lead verbs or followed by executive titles)
+  // 4c. Contextual Chinese person names (workplace roles + contract preamble party list)
   const personContextRe =
-    /(?:负责人|联系人|牵头人|对接人|审批人|签署人|经办人|法定代表人|甲方代表|乙方代表|主理人|项目经理|客户经理|由)\s*[：:为是]?\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:负责|牵头|对接|签署|提供|确认|提交|担任|主导|审核|联络|联系|共同|全权)|[（(，。、；：\s]|$)/g;
+    /(?:负责人|联系人|牵头人|对接人|审批人|签署人|经办人|法定代表人|甲方代表|乙方代表|主理人|项目经理|客户经理|自然人|本协议由|本合同由|由)\s*[：:为是]?\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:负责|牵头|对接|签署|签订|提供|确认|提交|担任|主导|审核|联络|联系|共同|全权|和|与|及)|[（(，。、；：\s]|$)/g;
   let pm: RegExpExecArray | null;
   while ((pm = personContextRe.exec(text)) !== null) {
     const cand = pm[1];
     if (!cand || PERSON_NON_NAMES.has(cand)) continue;
-    // Check first char is a known Chinese surname (or two-char compound surname)
     if (!COMMON_SURNAMES.includes(cand[0])) continue;
+    // Skip if candidate starts an already-detected org name
     const offsetInMatch = pm[0].lastIndexOf(cand);
+    const start = pm.index + offsetInMatch;
+    const end = start + cand.length;
+    const insideOrg = raw.some((r) => r.category === 'org' && start >= r.start && end <= r.end);
+    if (insideOrg) continue;
     raw.push({
-      start: pm.index + offsetInMatch,
-      end: pm.index + offsetInMatch + cand.length,
+      start,
+      end,
       text: cand,
       category: 'person',
       source: 'heuristic',
@@ -342,15 +547,18 @@ export function detectLayer1(
     });
   }
 
-  // Surname + workplace honorific (e.g. 陈总, 张经理, 李律师, 王董事, 赵总监, 周博士)
-  const titleRe = /(?<![\u4e00-\u9fa5])([\u4e00-\u9fa5]{1,3})(?:总|经理|总监|主任|律师|博士|顾问|董事长|副总裁|合伙人)(?![\u4e00-\u9fa5])/g;
+  // Surname + workplace honorific
+  const titleRe =
+    /(?<![\u4e00-\u9fa5])([\u4e00-\u9fa5]{1,3})(?:总|经理|总监|主任|律师|博士|顾问|董事长|副总裁|合伙人)(?![\u4e00-\u9fa5])/g;
   let tm: RegExpExecArray | null;
   while ((tm = titleRe.exec(text)) !== null) {
     const full = tm[0];
     const namePart = tm[1];
     if (!namePart || namePart.length > 3) continue;
     if (!COMMON_SURNAMES.includes(namePart[0])) continue;
-    if (/^(副|高|主|客|项|产|运|财|法|人|市|销|研|技|执|董|总|本|贵|我|该)/.test(namePart)) continue;
+    if (/^(副|高|主|客|项|产|运|财|法|人|市|销|研|技|执|董|总|本|贵|我|该|普通|有限|事务|执行|唯一|各|全|新|原)/.test(namePart)) {
+      continue;
+    }
     raw.push({
       start: tm.index,
       end: tm.index + full.length,
@@ -361,20 +569,29 @@ export function detectLayer1(
     });
   }
 
-  // 4d. Chinese Street Addresses (xx市xx区xx路xx号)
-  addRegex(
-    /[\u4e00-\u9fa5]{2,6}(?:省|市|自治区)[\u4e00-\u9fa5]{2,8}(?:市|区|县|新区)[\u4e00-\u9fa5A-Za-z0-9]{2,20}(?:路|街|大道|巷|弄|号|栋|座|大厦|广场|园区|楼|室)[\u4e00-\u9fa5A-Za-z0-9-]{0,12}/g,
-    'contact',
-    0.88
-  );
+  // 4d. Chinese Street Addresses (strip leading "住所地 / 办公地址" label cleanly!)
+  const addrRe =
+    /(?:(?:住所地|注册地址|办公地址|联系地址|通信地址|通讯地址|送达地址|住址|地址)[：:为是\s]*)?[\u4e00-\u9fa5]{2,6}(?:省|市|自治区)[\u4e00-\u9fa5]{2,8}(?:市|区|县|新区)[\u4e00-\u9fa5A-Za-z0-9]{2,22}(?:路|街|大道|巷|弄|号|栋|座|大厦|广场|园区|花园|小区|楼|室)[\u4e00-\u9fa5A-Za-z0-9-]{0,18}/g;
+  let adm: RegExpExecArray | null;
+  while ((adm = addrRe.exec(text)) !== null) {
+    const full = adm[0];
+    const lead = full.match(ADDRESS_LEAD_RE);
+    const leadLen = lead ? lead[0].length : 0;
+    const clean = full.slice(leadLen);
+    if (clean.length < 8) continue;
+    raw.push({
+      start: adm.index + leadLen,
+      end: adm.index + full.length,
+      text: clean,
+      category: 'contact',
+      source: 'rule',
+      confidence: 0.9,
+    });
+  }
 
   return resolveOverlaps(raw);
 }
 
-/**
- * Merge & resolve overlapping detections cleanly:
- * Priority: higher source priority (manual > rule > ai > heuristic), then longer span, then earlier start.
- */
 const SOURCE_RANK: Record<RawDetection['source'], number> = {
   manual: 5,
   glossary: 4,
@@ -393,7 +610,6 @@ export function resolveOverlaps(detections: RawDetection[]): RawDetection[] {
       !d.text.includes('】')
   );
 
-  // Deduplicate exact same start/end keeping highest rank
   const byRange = new Map<string, RawDetection>();
   for (const d of valid) {
     const key = `${d.start}:${d.end}`;
@@ -407,7 +623,6 @@ export function resolveOverlaps(detections: RawDetection[]): RawDetection[] {
     }
   }
 
-  // Sort by: higher source rank, then longer length, then higher confidence, then earlier start
   const sorted = [...byRange.values()].sort((a, b) => {
     const rankDiff = SOURCE_RANK[b.source] - SOURCE_RANK[a.source];
     if (rankDiff !== 0) return rankDiff;
@@ -428,9 +643,6 @@ export function resolveOverlaps(detections: RawDetection[]): RawDetection[] {
   return accepted.sort((a, b) => a.start - b.start);
 }
 
-/**
- * Scan text for all occurrences of an exact entity term (used when user manually highlights or adds a custom word).
- */
 export function findExactOccurrences(text: string, term: string): Array<{ start: number; end: number }> {
   const clean = term.trim();
   if (!clean) return [];

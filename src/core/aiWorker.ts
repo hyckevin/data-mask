@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { env, pipeline } from '@huggingface/transformers';
+import { cleanOrgCandidate } from './detector';
 import type { AiMirrorMode, AiModelId, EntityCategory, RawDetection } from './types';
 
 interface InitRequest {
@@ -45,6 +46,27 @@ const MIRROR_HOSTS: Record<'hf-mirror' | 'hf', string> = {
   hf: 'https://huggingface.co/',
 };
 
+function configureLocalOnnxWasm() {
+  const origin = typeof self !== 'undefined' && self.location ? self.location.origin : '';
+  const wasmBase = origin ? `${origin}/ort/` : '/ort/';
+  const wasmBackend = env.backends?.onnx?.wasm as
+    | {
+        numThreads?: number;
+        proxy?: boolean;
+        wasmPaths?: string | { mjs?: string; wasm?: string };
+      }
+    | undefined;
+  if (wasmBackend) {
+    // Single-threaded WASM works everywhere without requiring Cross-Origin-Isolated (SharedArrayBuffer)
+    wasmBackend.numThreads = 1;
+    wasmBackend.proxy = false;
+    wasmBackend.wasmPaths = {
+      mjs: `${wasmBase}ort-wasm-simd-threaded.jsep.js`,
+      wasm: `${wasmBase}ort-wasm-simd-threaded.jsep.wasm`,
+    };
+  }
+}
+
 function mapLabelToCategory(rawLabel: string): EntityCategory | null {
   const clean = rawLabel.replace(/^[BI]-/i, '').toUpperCase();
   if (clean === 'ORG' || clean === 'ORGANIZATION' || clean === 'COMPANY') return 'org';
@@ -77,6 +99,36 @@ function mapLabelToCategory(rawLabel: string): EntityCategory | null {
   return null;
 }
 
+/**
+ * Find exact substring in chunk allowing whitespace-insensitive matching for BERT WordPiece outputs.
+ */
+function locateInChunk(chunk: string, reconstructed: string, searchFrom: number): { start: number; end: number; exact: string } | null {
+  const direct = chunk.indexOf(reconstructed, searchFrom);
+  if (direct !== -1) {
+    return { start: direct, end: direct + reconstructed.length, exact: reconstructed };
+  }
+  const directAny = chunk.indexOf(reconstructed);
+  if (directAny !== -1) {
+    return { start: directAny, end: directAny + reconstructed.length, exact: reconstructed };
+  }
+  // Compact whitespace comparison (BERT often inserts spaces around parentheses or CJK/Latin transitions)
+  const compactTarget = reconstructed.replace(/\s+/g, '');
+  if (compactTarget.length < 2) return null;
+  let compactChunk = '';
+  const origIdxMap: number[] = [];
+  for (let i = 0; i < chunk.length; i++) {
+    if (!/\s/.test(chunk[i])) {
+      compactChunk += chunk[i];
+      origIdxMap.push(i);
+    }
+  }
+  const cPos = compactChunk.indexOf(compactTarget);
+  if (cPos === -1) return null;
+  const start = origIdxMap[cPos];
+  const end = origIdxMap[cPos + compactTarget.length - 1] + 1;
+  return { start, end, exact: chunk.slice(start, end) };
+}
+
 function reconstructSpansFromTokens(
   chunk: string,
   chunkOffset: number,
@@ -84,12 +136,12 @@ function reconstructSpansFromTokens(
 ): RawDetection[] {
   if (!Array.isArray(tokens) || tokens.length === 0) return [];
 
-  const groups: Array<{ category: EntityCategory; text: string; scoreSum: number; count: number }> = [];
-  let current: { category: EntityCategory; text: string; scoreSum: number; count: number } | null = null;
+  const groups: Array<{ category: EntityCategory; text: string; scoreSum: number; count: number; lastIdx: number }> = [];
+  let current: { category: EntityCategory; text: string; scoreSum: number; count: number; lastIdx: number } | null = null;
 
   for (const tok of tokens) {
     const label = tok.entity || tok.entity_group || 'O';
-    if (label === 'O' || tok.score < 0.65) {
+    if (label === 'O' || tok.score < 0.6) {
       if (current) {
         groups.push(current);
         current = null;
@@ -110,9 +162,18 @@ function reconstructSpansFromTokens(
     if (!rawWord || rawWord === '[UNK]' || rawWord === '[CLS]' || rawWord === '[SEP]') continue;
     const isSubword = rawWord.startsWith('##');
     const cleanWord = isSubword ? rawWord.slice(2) : rawWord;
+    const tokIdx = typeof tok.index === 'number' ? tok.index : -1;
+    const isAdjacent = current && (tokIdx === -1 || current.lastIdx === -1 || tokIdx <= current.lastIdx + 1);
     const isBegin = label.startsWith('B-') && !isSubword;
 
-    if (current && current.category === cat && (!isBegin || isSubword)) {
+    // Merge consecutive tokens of same category (including adjacent CJK tokens even if mBERT occasionally repeats B-)
+    const sameEntity =
+      current &&
+      current.category === cat &&
+      isAdjacent &&
+      (!isBegin || isSubword || (cat === 'org' && /^[\u4e00-\u9fa5（(）)]/.test(cleanWord)));
+
+    if (sameEntity && current) {
       const needsSpace =
         !isSubword &&
         /[A-Za-z0-9]$/.test(current.text) &&
@@ -120,9 +181,10 @@ function reconstructSpansFromTokens(
       current.text += (needsSpace ? ' ' : '') + cleanWord;
       current.scoreSum += tok.score;
       current.count += 1;
+      current.lastIdx = tokIdx;
     } else {
       if (current) groups.push(current);
-      current = { category: cat, text: cleanWord, scoreSum: tok.score, count: 1 };
+      current = { category: cat, text: cleanWord, scoreSum: tok.score, count: 1, lastIdx: tokIdx };
     }
   }
   if (current) groups.push(current);
@@ -132,23 +194,32 @@ function reconstructSpansFromTokens(
 
   for (const g of groups) {
     const confidence = g.scoreSum / g.count;
-    const text = g.text.trim();
-    if (text.length < 2 || confidence < 0.72) continue;
+    let text = g.text.trim();
+    if (text.length < 2 || confidence < 0.68) continue;
     if (text.includes('【') || text.includes('】')) continue;
 
-    let pos = chunk.indexOf(text, searchFrom);
-    if (pos === -1) pos = chunk.indexOf(text);
-    if (pos === -1) continue;
+    // Skip single-city/country generic locations unless full address (e.g. standalone "北京"/"深圳"/"中国")
+    if (g.category === 'contact' && text.length <= 3) continue;
+
+    // Clean org prefixes cleanly
+    if (g.category === 'org') {
+      const { trimmed } = cleanOrgCandidate(text);
+      text = trimmed;
+      if (text.length < 3) continue;
+    }
+
+    const loc = locateInChunk(chunk, text, searchFrom);
+    if (!loc) continue;
 
     out.push({
-      start: chunkOffset + pos,
-      end: chunkOffset + pos + text.length,
-      text,
+      start: chunkOffset + loc.start,
+      end: chunkOffset + loc.end,
+      text: loc.exact,
       category: g.category,
       source: 'ai',
       confidence,
     });
-    searchFrom = pos + text.length;
+    searchFrom = loc.end;
   }
 
   return out;
@@ -180,10 +251,6 @@ function splitIntoChunks(text: string, maxLen = 360): Array<{ text: string; offs
   return chunks;
 }
 
-/**
- * Race domestic mirror vs official Hugging Face with a tiny ~1 KB config.json probe (2.8s timeout).
- * Zero user data is sent — strictly selects the fastest reachable public weight host.
- */
 async function probeBestMirror(
   modelId: AiModelId
 ): Promise<{ mirror: 'hf-mirror' | 'hf'; latencyMs: number }> {
@@ -210,12 +277,21 @@ async function probeBestMirror(
   try {
     return await Promise.any([probeOne('hf-mirror'), probeOne('hf')]);
   } catch {
-    // If both probes fail (e.g., offline), fall back to hf-mirror so browser cache lookup still runs cleanly
-    return { mirror: 'hf-mirror', latencyMs: 0 };
+    return { mirror: 'hf', latencyMs: 0 };
   }
 }
 
-/** Verify cached model integrity: check browser cache size & run a real local inference smoke test */
+async function hasUsableWebGpuAdapter(): Promise<boolean> {
+  try {
+    const nav = navigator as Navigator & { gpu?: { requestAdapter: () => Promise<unknown | null> } };
+    if (!nav?.gpu) return false;
+    const adapter = await nav.gpu.requestAdapter();
+    return Boolean(adapter);
+  } catch {
+    return false;
+  }
+}
+
 async function verifyModelIntegrity(modelId: AiModelId): Promise<void> {
   self.postMessage({
     type: 'progress',
@@ -224,7 +300,6 @@ async function verifyModelIntegrity(modelId: AiModelId): Promise<void> {
     file: '正在执行模型完整性与推理自检…',
   });
 
-  // 1. Check Cache API for valid non-truncated ONNX weight if caches available
   if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open('transformers-cache');
@@ -250,9 +325,8 @@ async function verifyModelIntegrity(modelId: AiModelId): Promise<void> {
     }
   }
 
-  // 2. Real local inference smoke test on a fixed Chinese sentence
   if (!loadedPipeline) throw new Error('模型管线未就绪');
-  const smokeText = '张伟在北京星海科技有限公司工作，邮箱 zhang@demo.example。';
+  const smokeText = '张伟在北京星海科技有限公司工作。';
   const tokens = await loadedPipeline(smokeText, { ignore_labels: ['O'] });
   if (!Array.isArray(tokens)) {
     throw new Error('模型推理自检返回格式异常，权重文件可能已损坏。');
@@ -266,6 +340,8 @@ async function verifyModelIntegrity(modelId: AiModelId): Promise<void> {
 
 async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): Promise<void> {
   if (loadedPipeline && loadedModelId === modelId && isVerified) return;
+
+  configureLocalOnnxWasm();
 
   if (mirrorMode === 'auto') {
     self.postMessage({
@@ -296,9 +372,8 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
   env.useBrowserCache = true;
   env.remoteHost = MIRROR_HOSTS[selectedMirror];
 
-  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-  const fileProgressMap = new Map<string, { loaded: number; total: number }>();
+  let onnxTotal = 0;
+  let onnxLoaded = 0;
 
   const progressCallback = (info: {
     status?: string;
@@ -307,27 +382,26 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
     loaded?: number;
     total?: number;
   }) => {
-    if (info.file && typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
-      fileProgressMap.set(info.file, { loaded: info.loaded, total: info.total });
+    const fileName = info.file || '';
+    const isMainWeight = fileName.endsWith('.onnx');
+    if (isMainWeight && typeof info.total === 'number' && info.total > 0) {
+      onnxTotal = info.total;
+      onnxLoaded = typeof info.loaded === 'number' ? info.loaded : onnxLoaded;
+      const pct = Math.max(8, Math.min(94, Math.round((onnxLoaded / onnxTotal) * 86) + 8));
+      self.postMessage({
+        type: 'progress',
+        status: 'downloading',
+        progress: pct,
+        file: `${Math.round(onnxLoaded / 1048576)} / ${Math.round(onnxTotal / 1048576)} MB`,
+      });
+    } else if (onnxTotal === 0 && info.status === 'progress') {
+      self.postMessage({
+        type: 'progress',
+        status: 'downloading',
+        progress: 6,
+        file: fileName,
+      });
     }
-    let overallPct = typeof info.progress === 'number' ? Math.round(info.progress) : 0;
-    if (fileProgressMap.size > 0) {
-      let sumLoaded = 0;
-      let sumTotal = 0;
-      for (const v of fileProgressMap.values()) {
-        sumLoaded += v.loaded;
-        sumTotal += v.total;
-      }
-      if (sumTotal > 0) {
-        overallPct = Math.min(94, Math.round((sumLoaded / sumTotal) * 94));
-      }
-    }
-    self.postMessage({
-      type: 'progress',
-      status: info.status === 'ready' ? 'loading' : 'downloading',
-      progress: overallPct,
-      file: info.file || '',
-    });
   };
 
   const loadWithDevice = async (device: 'webgpu' | 'wasm') => {
@@ -341,7 +415,8 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
     loadedDevice = device;
   };
 
-  if (hasWebGpu) {
+  const canUseWebGpu = await hasUsableWebGpuAdapter();
+  if (canUseWebGpu) {
     try {
       await loadWithDevice('webgpu');
     } catch {

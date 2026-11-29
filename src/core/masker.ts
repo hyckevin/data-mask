@@ -88,6 +88,11 @@ export function generateSafeScaleFactor(): number {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
+/** Normalize full-width / half-width brackets & whitespace when comparing org aliases */
+function normalizeOrgKey(s: string): string {
+  return s.replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, '');
+}
+
 /**
  * Sync raw detections into the project's stateful entity registry.
  * Existing entities (canonical or aliases) are reused so numbering never drifts across documents!
@@ -112,13 +117,22 @@ export function syncDetectionsToEntities(
     if (!term) continue;
     if (termToIdx.has(term)) continue;
 
-    // Auto-alias heuristic for orgs: if a shorter org name is a prefix of an existing canonical (e.g. 星海智造 vs 星海智造科技有限公司)
+    // Auto-alias heuristic for orgs:
+    // 1) Full-width vs half-width parens match (e.g. XX合伙企业(有限合伙) vs XX合伙企业（有限合伙）)
+    // 2) Short prefix/brand match (e.g. 星海智造 vs 星海智造科技有限公司, 顺金泰投资公司 vs 深圳市顺金泰投资发展有限公司)
     if (det.category === 'org' && term.length >= 3) {
-      const parentIdx = next.findIndex(
-        (e) =>
-          e.category === 'org' &&
-          (e.canonical.startsWith(term) || term.startsWith(e.canonical))
-      );
+      const normTerm = normalizeOrgKey(term);
+      const termBrand = normTerm.replace(/(?:有限公司|股份有限公司|投资发展有限公司|投资管理有限公司|投资公司|管理公司|公司|合伙企业(?:\(.*?\))?)$/, '');
+      const parentIdx = next.findIndex((e) => {
+        if (e.category !== 'org') return false;
+        const normCanon = normalizeOrgKey(e.canonical);
+        if (normCanon === normTerm) return true;
+        if (normCanon.startsWith(normTerm) || normTerm.startsWith(normCanon)) return true;
+        if (termBrand.length >= 2 && normCanon.includes(termBrand)) return true;
+        const canonBrand = normCanon.replace(/(?:有限公司|股份有限公司|投资发展有限公司|投资管理有限公司|投资公司|管理公司|公司|合伙企业(?:\(.*?\))?)$/, '');
+        if (canonBrand.length >= 2 && normTerm.includes(canonBrand)) return true;
+        return false;
+      });
       if (parentIdx !== -1) {
         const target = next[parentIdx];
         if (term.length > target.canonical.length) {
