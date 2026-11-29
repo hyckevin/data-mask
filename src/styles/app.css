@@ -1,54 +1,20 @@
 /* ==========================================================================
-   data-mask · 钛灰精密仪 (Matte Titanium) Workbench Styles
+   data-mask · 钛灰精密仪 (Matte Titanium) Workbench Layout Styles
+   Consumes brand/vi.css as single visual token source of truth.
    Zero ad-block forbidden tokens, strict L1+ layered detent motion.
    ========================================================================== */
 
 :root {
-  --bg: #131416;
-  --bg-recess: #0F1012;
-  --surface: #1B1D20;
-  --surface-2: #23262A;
-  --border: #2D3137;
-  --line: #2D3137;
-  --line-soft: #22252A;
-  --rim: rgba(255, 255, 255, 0.07);
-  --text: #F2F3F5;
-  --text-muted: #9298A1;
-  --text-2: #9298A1;
-  --text-3: #5E646E;
-  --accent: #D97736;
-  --accent-deep: #BD6226;
-  --accent-soft: rgba(217, 119, 54, 0.14);
-  --cta-bg: #ECEEF1;
+  --line: var(--border);
+  --text-2: var(--text-muted);
+  --text-3: var(--text-faint);
   --cta-hover: #FFFFFF;
-  --cta-text: #131416;
-  --trust: #58A482;
   --trust-soft: rgba(88, 164, 130, 0.14);
-  --danger: #D46666;
-  --danger-soft: rgba(212, 102, 102, 0.14);
-
-  /* 5-entity quiet industrial calibration tokens */
-  --ent-org: #D97736;
-  --ent-org-bg: rgba(217, 119, 54, 0.14);
-  --ent-person: #7DA1C4;
-  --ent-person-bg: rgba(125, 161, 196, 0.14);
-  --ent-proj: #A394C7;
-  --ent-proj-bg: rgba(163, 148, 199, 0.14);
-  --ent-money: #58A482;
-  --ent-money-bg: rgba(88, 164, 130, 0.14);
-  --ent-contact: #C98282;
-  --ent-contact-bg: rgba(201, 130, 130, 0.14);
-
-  --radius: 6px;
-  --radius-sm: 4px;
-  --max-width: 1380px;
-  --font-display: "Space Grotesk", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --danger: var(--ent-contact);
+  --danger-soft: rgba(201, 130, 130, 0.14);
+  --workspace-max-w: 1380px;
   --t-fast: 170ms;
   --t-mid: 210ms;
-  --motion-level: L1;
 }
 
 *, *::before, *::after {
@@ -365,7 +331,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .workspace-main {
   flex: 1;
   width: 100%;
-  max-width: var(--max-width);
+  max-width: var(--workspace-max-w);
   margin: 0 auto;
   padding: 20px 24px 28px;
   display: flex;

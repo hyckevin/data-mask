@@ -1,0 +1,1032 @@
+<!-- data-mask 正式 VI 规范组件预览与通用页面骨架（仅使用通用占位内容） -->
+
+<!-- ==================== 1. 按钮 ==================== -->
+<template data-component="button">
+  <div class="guide-vgroup" data-variant="primary">
+    <span class="guide-vlabel">primary · 铝银主操作</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-primary" data-state="default hover focus active">执行操作</button>
+      <button type="button" class="dm-btn dm-btn-primary" data-state="loading" data-loading-demo>模拟加载</button>
+      <button type="button" class="dm-btn dm-btn-primary" data-state="disabled" disabled>已禁用</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="secondary">
+    <span class="guide-vlabel">secondary · 钛灰次操作</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-secondary" data-state="default hover focus active">导出副本</button>
+      <button type="button" class="dm-btn dm-btn-secondary" data-state="disabled" disabled>导出副本</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="ghost">
+    <span class="guide-vlabel">ghost · 线框幽灵操作</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-ghost" data-state="default hover focus active">取消修改</button>
+      <button type="button" class="dm-btn dm-btn-ghost" data-state="disabled" disabled>取消修改</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="danger">
+    <span class="guide-vlabel">danger · 危险确认操作</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-danger" data-state="default hover focus active">清除记录</button>
+      <button type="button" class="dm-btn dm-btn-danger" data-state="disabled" disabled>清除记录</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="icon">
+    <span class="guide-vlabel">icon · 图标按钮</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-icon" aria-label="刷新列表" data-state="default hover focus active">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="dm-btn dm-btn-icon" aria-label="禁用图标按钮" data-state="disabled" disabled>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="primary-small">
+    <span class="guide-vlabel">primary-small · 紧凑主操作（32px）</span>
+    <div class="guide-row">
+      <button type="button" class="dm-btn dm-btn-primary dm-btn-sm" data-state="default hover focus active">应用筛选</button>
+      <button type="button" class="dm-btn dm-btn-primary dm-btn-sm" data-state="disabled" disabled>应用筛选</button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 2. 文字链接 ==================== -->
+<template data-component="link">
+  <div class="guide-vgroup" data-variant="inline">
+    <span class="guide-vlabel">inline · 正文行内链接</span>
+    <div class="guide-row">
+      <a href="#component-link" class="dm-link" data-state="default hover focus">查看校验细则</a>
+      <a href="#component-link" class="dm-link" aria-disabled="true" tabindex="-1" data-state="disabled">不可用链接</a>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="nav">
+    <span class="guide-vlabel">nav · 导航栏链接</span>
+    <div class="guide-row">
+      <a href="#component-link" class="dm-link dm-link-nav" aria-current="page" data-state="current">工作台</a>
+      <a href="#component-link" class="dm-link dm-link-nav" data-state="default hover focus">规则词库</a>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="muted">
+    <span class="guide-vlabel">muted · 次级辅助链接</span>
+    <div class="guide-row">
+      <a href="#component-link" class="dm-link dm-link-muted" data-state="default hover focus">查看变更说明</a>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 3. 文本输入与搜索 ==================== -->
+<template data-component="input">
+  <div class="guide-vgroup" data-variant="text">
+    <span class="guide-vlabel">text · 标准文本输入</span>
+    <div class="guide-col">
+      <label class="dm-label" for="pv-inp-normal">规则名称</label>
+      <div class="dm-input-wrap" data-state="default hover focus">
+        <input id="pv-inp-normal" class="dm-input" type="text" value="示例规则甲" placeholder="请输入规则名称">
+        <button type="button" class="dm-input-action" data-clear-input aria-label="清空输入">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3L3 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <label class="dm-label" for="pv-inp-err">校验报错态</label>
+      <div class="dm-input-wrap is-error" data-state="error">
+        <input id="pv-inp-err" class="dm-input" type="text" value="***" aria-invalid="true">
+      </div>
+      <label class="dm-label" for="pv-inp-ro">只读编号</label>
+      <div class="dm-input-wrap is-readonly" data-state="readonly">
+        <input id="pv-inp-ro" class="dm-input dm-mono" type="text" value="WS-2026-001" readonly>
+      </div>
+      <label class="dm-label" for="pv-inp-dis">禁用输入框</label>
+      <div class="dm-input-wrap is-disabled" data-state="disabled">
+        <input id="pv-inp-dis" class="dm-input" type="text" value="不可编辑内容" disabled>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="search">
+    <span class="guide-vlabel">search · 前置搜索框</span>
+    <div class="dm-input-wrap" data-state="default hover focus">
+      <span class="dm-input-affix" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </span>
+      <input id="pv-inp-search" class="dm-input" type="text" aria-label="检索占位词" placeholder="检索词条或占位符…">
+      <button type="button" class="dm-input-action" data-clear-input aria-label="清空搜索">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3L3 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="password">
+    <span class="guide-vlabel">password · 本地口令输入</span>
+    <div class="dm-input-wrap" data-state="default hover focus">
+      <input id="pv-inp-pwd" class="dm-input dm-mono" type="password" value="local-pass-demo" aria-label="本地加密口令">
+      <button type="button" class="dm-input-action" data-toggle-password aria-pressed="false" aria-label="显示密钥">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.4"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="with-affix">
+    <span class="guide-vlabel">with-affix · 前后缀输入</span>
+    <div class="dm-input-wrap" data-state="default hover focus">
+      <span class="dm-input-affix">前缀</span>
+      <input id="pv-inp-affix" class="dm-input dm-mono" type="text" value="ORG" aria-label="实体前缀">
+      <span class="dm-input-affix">-01</span>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 4. 文本域 ==================== -->
+<template data-component="textarea">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 常规多行文本域</span>
+    <div class="guide-col">
+      <label class="dm-label" for="pv-ta-std">自定义词库备注</label>
+      <div class="dm-textarea-box" data-state="default hover focus">
+        <textarea id="pv-ta-std" class="dm-textarea" rows="3" placeholder="每行输入一条需要额外保护的别名…">占位别名甲</textarea>
+      </div>
+      <div class="dm-textarea-box is-error" data-state="error">
+        <textarea id="pv-ta-err" class="dm-textarea" rows="2" aria-label="错误文本域" aria-invalid="true">格式不完整</textarea>
+      </div>
+      <div class="dm-textarea-box is-readonly" data-state="readonly">
+        <textarea id="pv-ta-ro" class="dm-textarea" rows="2" aria-label="只读文本域" readonly>只读预览片段：仅允许复制。</textarea>
+      </div>
+      <div class="dm-textarea-box is-disabled" data-state="disabled">
+        <textarea id="pv-ta-dis" class="dm-textarea" rows="2" aria-label="禁用文本域" disabled>当前状态下不可编辑。</textarea>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="with-counter">
+    <span class="guide-vlabel">with-counter · 带实时字数统计</span>
+    <label class="dm-label" for="pv-ta-cnt">脱敏说明</label>
+    <div class="dm-textarea-box" data-state="default hover focus">
+      <textarea id="pv-ta-cnt" class="dm-textarea" rows="3" maxlength="120" data-counter-input="pv-ta-cnt-out">示例说明文案，支持实时计数。</textarea>
+      <div class="dm-textarea-foot" id="pv-ta-cnt-out">15 / 120</div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 5. 自定义下拉选择 ==================== -->
+<template data-component="select">
+  <div class="guide-vgroup" data-variant="single">
+    <span class="guide-vlabel">single · 自定义单选下拉（禁原生 select）</span>
+    <div class="guide-col">
+      <div class="dm-select" data-csel data-placeholder="请选择脱敏策略" data-value="strict" data-state="default hover focus expanded selected">
+        <button type="button" class="csel-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="脱敏策略选择">
+          <span class="csel-value">严格全量脱敏</span>
+          <span class="csel-tail">
+            <span class="csel-clear" role="button" tabindex="0" aria-label="清除选项">
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3L3 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </span>
+            <svg class="csel-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.25L6 7.75l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
+        <div class="csel-menu" hidden>
+          <ul class="csel-list" role="listbox" aria-label="脱敏策略选项">
+            <li class="csel-option" role="option" data-val="strict" data-label="严格全量脱敏" aria-selected="true"><span>严格全量脱敏</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+            <li class="csel-option" role="option" data-val="balanced" data-label="标准结构保留" aria-selected="false"><span>标准结构保留</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+            <li class="csel-option" role="option" data-val="custom" data-label="仅自定义词库" aria-selected="false"><span>仅自定义词库</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+            <li class="csel-option" role="option" data-val="locked" data-label="只读归档策略" aria-selected="false" aria-disabled="true"><span>只读归档策略（暂不可选）</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+          </ul>
+        </div>
+      </div>
+      <div class="dm-select is-error" data-csel data-placeholder="请选择必填项" data-state="error">
+        <button type="button" class="csel-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="错误下拉示例">
+          <span class="csel-value is-placeholder">请选择必填策略</span>
+          <span class="csel-tail">
+            <svg class="csel-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.25L6 7.75l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
+        <div class="csel-menu" hidden>
+          <ul class="csel-list" role="listbox" aria-label="必填选项列表">
+            <li class="csel-option" role="option" data-val="a" data-label="策略甲" aria-selected="false"><span>策略甲</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+          </ul>
+        </div>
+      </div>
+      <div class="dm-select" data-csel data-state="disabled">
+        <button type="button" class="csel-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="禁用下拉示例" disabled>
+          <span class="csel-value">已锁定策略</span>
+          <span class="csel-tail">
+            <svg class="csel-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.25L6 7.75l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
+        <div class="csel-menu" hidden></div>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="searchable">
+    <span class="guide-vlabel">searchable · 可检索下拉</span>
+    <div class="dm-select" data-csel data-placeholder="筛选实体类别" data-state="default hover focus expanded selected">
+      <button type="button" class="csel-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="实体类别筛选">
+        <span class="csel-value is-placeholder">筛选实体类别</span>
+        <span class="csel-tail">
+          <svg class="csel-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.25L6 7.75l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+      <div class="csel-menu" hidden>
+        <input type="text" class="csel-search" aria-label="检索下拉选项" placeholder="输入关键词过滤…">
+        <ul class="csel-list" role="listbox" aria-label="实体类别列表">
+          <li class="csel-option" role="option" data-val="org" data-label="机构与公司" aria-selected="false"><span>机构与公司</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+          <li class="csel-option" role="option" data-val="person" data-label="人名与角色" aria-selected="false"><span>人名与角色</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+          <li class="csel-option" role="option" data-val="money" data-label="金额与比例" aria-selected="false"><span>金额与比例</span><svg class="csel-check" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.5L5.5 10.5L11.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+        </ul>
+        <div class="csel-empty" hidden>无匹配选项</div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 6. 单选与分段切换 ==================== -->
+<template data-component="radio">
+  <div class="guide-vgroup" data-variant="group">
+    <span class="guide-vlabel">group · 标准单选组</span>
+    <div class="dm-choice-group" role="radiogroup" aria-label="输出格式选择">
+      <label class="dm-choice" data-state="selected focus"><input type="radio" name="pv-fmt" checked><span>保留原排版</span></label>
+      <label class="dm-choice" data-state="default hover"><input type="radio" name="pv-fmt"><span>导出 Markdown</span></label>
+      <label class="dm-choice is-disabled" data-state="disabled"><input type="radio" name="pv-fmt" disabled><span>禁用选项</span></label>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="segmented">
+    <span class="guide-vlabel">segmented · 精密卡位分段切换</span>
+    <div class="guide-col">
+      <div class="dm-segmented" data-segmented data-status-target="pv-seg-status" role="group" aria-label="视图模式切换">
+        <button type="button" class="dm-seg-btn" aria-pressed="true" data-state="selected focus"><span class="dm-seg-dot" aria-hidden="true"></span><span>脱敏审校</span></button>
+        <button type="button" class="dm-seg-btn" aria-pressed="false" data-state="default hover"><span class="dm-seg-dot" aria-hidden="true"></span><span>结果还原</span></button>
+        <button type="button" class="dm-seg-btn" aria-pressed="false" data-state="disabled" disabled><span class="dm-seg-dot" aria-hidden="true"></span><span>锁定模式</span></button>
+      </div>
+      <span id="pv-seg-status" class="guide-vlabel" role="status">当前模式：脱敏审校</span>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 7. 复选框 ==================== -->
+<template data-component="checkbox">
+  <div class="guide-vgroup" data-variant="single">
+    <span class="guide-vlabel">single · 独立复选框</span>
+    <div class="dm-choice-group">
+      <label class="dm-choice" data-state="selected focus"><input type="checkbox" checked><span>启用别名归一</span></label>
+      <label class="dm-choice" data-state="default hover"><input type="checkbox"><span>导出附带审计摘要</span></label>
+      <label class="dm-choice is-disabled" data-state="disabled"><input type="checkbox" disabled><span>禁用复选</span></label>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="indeterminate">
+    <span class="guide-vlabel">indeterminate · 半选态（表格全选）</span>
+    <label class="dm-choice" data-state="indeterminate"><input type="checkbox" data-indeterminate="true"><span>已选 2 / 5 项</span></label>
+  </div>
+</template>
+
+<!-- ==================== 8. 开关 ==================== -->
+<template data-component="switch">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 机械拨动开关</span>
+    <div class="guide-row">
+      <button type="button" class="dm-switch" role="switch" aria-checked="true" aria-label="启用金额同比例缩放" data-switch data-state="selected hover focus"></button>
+      <button type="button" class="dm-switch" role="switch" aria-checked="false" aria-label="启用模糊匹配自动确认" data-switch data-state="default hover focus"></button>
+      <button type="button" class="dm-switch" role="switch" aria-checked="false" aria-label="禁用开关" disabled data-state="disabled"></button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="with-meta">
+    <span class="guide-vlabel">with-meta · 带参数读数的精密开关行</span>
+    <div class="dm-switch-row">
+      <div>
+        <div style="font-size:13px;font-weight:500;">同比例缩放系数 <span class="dm-mono" style="color:var(--accent);">×0.37</span></div>
+        <div id="pv-sw-state" class="guide-vlabel">已启用</div>
+      </div>
+      <button type="button" class="dm-switch" role="switch" aria-checked="true" aria-label="切换同比例缩放" data-switch data-state-label="pv-sw-state" data-state="selected"></button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 9. 表单布局 ==================== -->
+<template data-component="form">
+  <div class="guide-vgroup" data-variant="vertical">
+    <span class="guide-vlabel">vertical · 纵向表单（固定错误预留位，报错不跳动）</span>
+    <form class="dm-form" data-demo-form novalidate>
+      <div class="dm-field">
+        <label class="dm-label" for="pv-form-name">项目工作区名称 <span class="dm-required" aria-hidden="true">*</span></label>
+        <div class="dm-input-wrap">
+          <input id="pv-form-name" class="dm-input" type="text" data-required-input placeholder="输入名称或留空提交以触发报错">
+        </div>
+        <div class="dm-field-msg" data-form-msg data-state="default error success">固定 18px 提示位，错误出现时不引起下方按钮位移。</div>
+      </div>
+      <div class="guide-row">
+        <button type="submit" class="dm-btn dm-btn-primary dm-btn-sm">验证并保存</button>
+      </div>
+    </form>
+  </div>
+  <div class="guide-vgroup" data-variant="inline-filter">
+    <span class="guide-vlabel">inline-filter · 行内筛选表单条</span>
+    <div class="dm-form-inline" data-state="default">
+      <div class="dm-field" style="flex:1;min-width:160px;">
+        <label class="dm-label" for="pv-form-q">关键词</label>
+        <div class="dm-input-wrap"><input id="pv-form-q" class="dm-input" type="text" placeholder="按名称筛选"></div>
+      </div>
+      <button type="button" class="dm-btn dm-btn-secondary">筛选</button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 10. 本地文件导入区 ==================== -->
+<template data-component="upload">
+  <div class="guide-vgroup" data-variant="dropzone">
+    <span class="guide-vlabel">dropzone · 拖拽导入区（纯本地解析）</span>
+    <div class="guide-col">
+      <div class="dm-upload" data-state="default hover focus">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V5M8 9l4-4 4 4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div style="font-size:13px;font-weight:500;">拖入本地文档（.docx / .xlsx / .pdf / .md）</div>
+        <div id="pv-up-out" class="guide-vlabel">文件仅在浏览器内存读取，零上传</div>
+        <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" data-sim-upload="pv-up-out">模拟本地载入</button>
+      </div>
+      <div class="dm-upload is-error" data-state="error">
+        <div style="font-size:13px;color:var(--state-danger);">不支持的扫描件格式：请先转换为文字版 PDF 或 Word 后重试。</div>
+      </div>
+      <div class="dm-upload is-disabled" data-state="disabled">
+        <div style="font-size:13px;">导入队列已达上限，请先清理现有文档。</div>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="compact">
+    <span class="guide-vlabel">compact · 紧凑文件导入条</span>
+    <div class="dm-upload dm-upload-compact" data-state="default hover focus">
+      <span style="font-size:13px;">追加同项目文档至当前映射库</span>
+      <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm">选择本地文件</button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 11. 顶栏导航 ==================== -->
+<template data-component="navbar">
+  <div class="guide-vgroup" data-variant="workspace">
+    <span class="guide-vlabel">workspace · 工作台顶栏（品牌 + 导航 + 离线指示 + 主动作）</span>
+    <nav class="dm-navbar" aria-label="工作台顶栏示例" data-state="default hover focus current">
+      <a href="#component-navbar" class="dm-brand">
+        <img src="favicon.svg" width="22" height="22" alt="data-mask 图标">
+        <span>data-mask</span>
+      </a>
+      <div class="dm-nav-list">
+        <a href="#component-navbar" class="dm-link dm-link-nav" aria-current="page">工作台</a>
+        <a href="#component-navbar" class="dm-link dm-link-nav">映射词库</a>
+        <a href="#component-navbar" class="dm-link dm-link-nav">本地设置</a>
+      </div>
+      <div class="guide-row">
+        <span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>纯本地离线</span></span>
+        <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">导入文档</button>
+      </div>
+    </nav>
+  </div>
+</template>
+
+<!-- ==================== 12. 侧栏 ==================== -->
+<template data-component="sidebar">
+  <div class="guide-vgroup" data-variant="expanded">
+    <span class="guide-vlabel">expanded · 展开态项目侧栏（带选中橙竖条与计数角标）</span>
+    <aside class="dm-sidebar" aria-label="项目工作区导航" data-state="default hover focus current">
+      <div class="dm-sidebar-group">项目工作区</div>
+      <button type="button" class="dm-sidebar-item" aria-current="page"><span>工作区甲</span><span class="dm-counter">12</span></button>
+      <button type="button" class="dm-sidebar-item"><span>工作区乙</span><span class="dm-counter">4</span></button>
+      <div class="dm-sidebar-group">全局配置</div>
+      <button type="button" class="dm-sidebar-item"><span>规则词库</span><span class="dm-counter">38</span></button>
+    </aside>
+  </div>
+  <div class="guide-vgroup" data-variant="compact">
+    <span class="guide-vlabel">compact · 折叠图标侧栏（64px）</span>
+    <aside class="dm-sidebar is-compact" aria-label="折叠侧栏示例" data-state="default hover focus current">
+      <button type="button" class="dm-sidebar-item" aria-current="page" aria-label="工作区甲" style="justify-content:center;"><span class="dm-mono">甲</span></button>
+      <button type="button" class="dm-sidebar-item" aria-label="工作区乙" style="justify-content:center;"><span class="dm-mono">乙</span></button>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== 13. 面包屑 ==================== -->
+<template data-component="breadcrumb">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 三级层级路径</span>
+    <nav aria-label="面包屑示例" data-state="default hover focus current">
+      <ol class="dm-breadcrumb">
+        <li><a href="#component-breadcrumb">全部工作区</a></li>
+        <li aria-hidden="true">/</li>
+        <li><a href="#component-breadcrumb">工作区甲</a></li>
+        <li aria-hidden="true">/</li>
+        <li aria-current="page">文档审校 01</li>
+      </ol>
+    </nav>
+  </div>
+</template>
+
+<!-- ==================== 14. 分页 ==================== -->
+<template data-component="pagination">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 页码切换（单页自动隐藏）</span>
+    <nav class="dm-pagination" data-pagination aria-label="分页示例" data-state="default hover focus current disabled">
+      <button type="button" class="dm-page-btn" disabled aria-label="上一页">上一页</button>
+      <button type="button" class="dm-page-btn" data-page="1" aria-current="page">1</button>
+      <button type="button" class="dm-page-btn" data-page="2">2</button>
+      <button type="button" class="dm-page-btn" data-page="3">3</button>
+      <button type="button" class="dm-page-btn" aria-label="下一页">下一页</button>
+    </nav>
+  </div>
+</template>
+
+<!-- ==================== 15. 标签页 ==================== -->
+<template data-component="tabs">
+  <div class="guide-vgroup" data-variant="underline">
+    <span class="guide-vlabel">underline · 精密橙线展开标签页</span>
+    <div data-tabs data-state="default hover focus selected disabled">
+      <div class="dm-tabs-list" role="tablist" aria-label="脱敏机制分组">
+        <button type="button" class="dm-tab" role="tab" id="pv-tab-1" aria-selected="true" aria-controls="pv-tabpanel-1">实体识别</button>
+        <button type="button" class="dm-tab" role="tab" id="pv-tab-2" aria-selected="false" aria-controls="pv-tabpanel-2" tabindex="-1">别名归一</button>
+        <button type="button" class="dm-tab" role="tab" id="pv-tab-3" aria-selected="false" aria-controls="pv-tabpanel-3" tabindex="-1" disabled>只读归档</button>
+      </div>
+      <div class="dm-tab-panel" role="tabpanel" id="pv-tabpanel-1" aria-labelledby="pv-tab-1">规则正则 + 自定义词库优先零延迟命中，可选本地轻量模型增强。</div>
+      <div class="dm-tab-panel" role="tabpanel" id="pv-tabpanel-2" aria-labelledby="pv-tab-2" hidden>同项目内全称、简称与英文缩写自动收敛至同一实体编号。</div>
+      <div class="dm-tab-panel" role="tabpanel" id="pv-tabpanel-3" aria-labelledby="pv-tab-3" hidden>归档面板内容。</div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="segmented">
+    <span class="guide-vlabel">segmented · 工具条内嵌分段标签</span>
+    <div class="dm-segmented" data-segmented role="group" aria-label="视图切换">
+      <button type="button" class="dm-seg-btn" aria-pressed="true" data-state="selected"><span class="dm-seg-dot" aria-hidden="true"></span><span>全部条目</span></button>
+      <button type="button" class="dm-seg-btn" aria-pressed="false" data-state="default hover"><span class="dm-seg-dot" aria-hidden="true"></span><span>待复核</span></button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 16. 数据表格 ==================== -->
+<template data-component="table">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 可排序数据表格（等宽数值右对齐）</span>
+    <div class="dm-table-wrap" data-state="default hover">
+      <table class="dm-table">
+        <thead>
+          <tr>
+            <th><button type="button" class="dm-sort-btn" data-sort-table>占位名称</button></th>
+            <th>实体类别</th>
+            <th class="is-num"><button type="button" class="dm-sort-btn" data-sort-table>命中次数</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>示例机构甲</td><td><span class="dm-tag dm-tag-org dm-mono">[ORG-01]</span></td><td class="is-num">14</td></tr>
+          <tr><td>示例人名甲</td><td><span class="dm-tag dm-tag-person dm-mono">[PER-01]</span></td><td class="is-num">6</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="selectable">
+    <span class="guide-vlabel">selectable · 行选中态与表内空态</span>
+    <div class="guide-col">
+      <div class="dm-table-wrap" data-state="selected">
+        <table class="dm-table">
+          <thead><tr><th style="width:36px;">选</th><th>占位文档</th><th class="is-num">实体数</th></tr></thead>
+          <tbody>
+            <tr class="is-selected"><td><input type="checkbox" checked aria-label="选中文档 A"></td><td class="dm-mono">样例文档-A.docx</td><td class="is-num">18</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="dm-table-wrap" data-state="empty">
+        <table class="dm-table">
+          <thead><tr><th>占位文档</th><th>状态</th></tr></thead>
+          <tbody><tr><td colspan="2"><div class="dm-empty dm-empty-inline">当前筛选下暂无条目，请调整条件或导入本地文档。</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 17. 双层叠片卡片 ==================== -->
+<template data-component="card">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 一阶机械卡片</span>
+    <article class="dm-card dm-card-interactive" data-state="default hover">
+      <div class="dm-card-head">
+        <span style="font-weight:600;font-size:14px;">工作区摘要</span>
+        <span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>本地已加密</span></span>
+      </div>
+      <div class="dm-card-body" style="font-size:13px;color:var(--text-muted);">所有实体映射仅保留于当前浏览器本地索引库，不向远端发送任何报文。</div>
+      <div class="dm-card-foot">
+        <span class="dm-mono" style="font-size:12px;color:var(--text-muted);">2026-11-29</span>
+        <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm">打开</button>
+      </div>
+    </article>
+  </div>
+  <div class="guide-vgroup" data-variant="chassis">
+    <span class="guide-vlabel">chassis · Z 轴双层叠片底盘（徕卡信号橙角标）</span>
+    <div class="dm-chassis-stage" data-state="default hover">
+      <div class="dm-chassis-under" aria-hidden="true"><span class="dm-chassis-tick"></span></div>
+      <article class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-mono" style="font-size:12px;">LAYER-01 · 实时工作台</span>
+          <span class="dm-counter">5</span>
+        </div>
+        <div class="dm-card-body" style="font-size:13px;color:var(--text-muted);">底层凹槽象征本地保护的原文层，上层钛灰壳体象征可安心交付的影子视图。</div>
+      </article>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 18. 列表 ==================== -->
+<template data-component="list">
+  <div class="guide-vgroup" data-variant="mapping">
+    <span class="guide-vlabel">mapping · 实体映射列表（选中带 2px 橙左条）</span>
+    <ul class="dm-list" data-state="default hover selected">
+      <li class="dm-list-row is-active"><span>示例机构甲</span><span class="dm-mono" style="color:var(--ent-org);">[ORG-01]</span></li>
+      <li class="dm-list-row"><span>示例项目乙</span><span class="dm-mono" style="color:var(--ent-proj);">[PRJ-01]</span></li>
+    </ul>
+  </div>
+  <div class="guide-vgroup" data-variant="action">
+    <span class="guide-vlabel">action · 带快捷操作列表</span>
+    <ul class="dm-list" data-state="default hover">
+      <li class="dm-list-row">
+        <div><div style="font-size:13px;">占位文档 01.docx</div><div class="guide-vlabel">已识别 12 处实体</div></div>
+        <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm">查看</button>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<!-- ==================== 19. 标签 ==================== -->
+<template data-component="tag">
+  <div class="guide-vgroup" data-variant="entity-org">
+    <span class="guide-vlabel">entity-org · 机构分类实体芯片</span>
+    <div class="guide-row" data-state="default hover"><span class="dm-tag dm-tag-org"><span>示例机构甲</span><span class="dm-mono">[ORG-01]</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="entity-person">
+    <span class="guide-vlabel">entity-person · 人名分类实体芯片</span>
+    <div class="guide-row" data-state="default hover"><span class="dm-tag dm-tag-person"><span>示例人名甲</span><span class="dm-mono">[PER-01]</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="entity-proj">
+    <span class="guide-vlabel">entity-proj · 项目分类实体芯片</span>
+    <div class="guide-row" data-state="default hover"><span class="dm-tag dm-tag-proj"><span>占位项目甲</span><span class="dm-mono">[PRJ-01]</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="entity-money">
+    <span class="guide-vlabel">entity-money · 金额分类实体芯片</span>
+    <div class="guide-row" data-state="default hover"><span class="dm-tag dm-tag-money"><span>占位金额</span><span class="dm-mono">[AMT-01]</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="entity-contact">
+    <span class="guide-vlabel">entity-contact · 联系方式分类实体芯片</span>
+    <div class="guide-row" data-state="default hover"><span class="dm-tag dm-tag-contact"><span>占位邮箱</span><span class="dm-mono">[CNT-01]</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="closable">
+    <span class="guide-vlabel">closable · 可移除筛选标签</span>
+    <div class="guide-row" data-state="default hover focus">
+      <span class="dm-tag pv-closable-tag"><span>别名：示例简称</span><button type="button" class="dm-tag-close" data-dismiss-target=".dm-tag" aria-label="移除标签">×</button></span>
+      <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-restore-group=".pv-closable-tag">恢复标签</button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 20. 徽章与状态点 ==================== -->
+<template data-component="badge">
+  <div class="guide-vgroup" data-variant="status-local">
+    <span class="guide-vlabel">status-local · 本地零上传安全态</span>
+    <div class="guide-row" data-state="default"><span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>纯本地离线运行</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="status-warn">
+    <span class="guide-vlabel">status-warn · 需人工复核态</span>
+    <div class="guide-row" data-state="default"><span class="dm-status dm-status-warn"><span class="dm-dot" aria-hidden="true"></span><span>2 处模糊匹配待确认</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="status-danger">
+    <span class="guide-vlabel">status-danger · 异常阻断态</span>
+    <div class="guide-row" data-state="default"><span class="dm-status dm-status-danger"><span class="dm-dot" aria-hidden="true"></span><span>解析校验失败</span></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="counter">
+    <span class="guide-vlabel">counter · 等宽计数角标</span>
+    <div class="guide-row" data-state="default"><span class="dm-counter">14</span><span class="dm-counter">99+</span></div>
+  </div>
+</template>
+
+<!-- ==================== 21. 描述列表 ==================== -->
+<template data-component="descriptions">
+  <div class="guide-vgroup" data-variant="horizontal">
+    <span class="guide-vlabel">horizontal · 开放栅格描述列表</span>
+    <dl class="dm-desc" data-state="default">
+      <div class="dm-desc-item"><dt>文档格式</dt><dd class="dm-mono">.docx</dd></div>
+      <div class="dm-desc-item"><dt>识别实体数</dt><dd class="dm-mono">18</dd></div>
+      <div class="dm-desc-item"><dt>运行模式</dt><dd>纯浏览器本地</dd></div>
+    </dl>
+  </div>
+  <div class="guide-vgroup" data-variant="bordered">
+    <span class="guide-vlabel">bordered · 凹槽描边描述块</span>
+    <dl class="dm-desc dm-desc-bordered" data-state="default">
+      <div class="dm-desc-item"><dt>字典版本</dt><dd class="dm-mono">v1.4</dd></div>
+      <div class="dm-desc-item"><dt>最近校准</dt><dd class="dm-mono">2026-11-29 14:20</dd></div>
+    </dl>
+  </div>
+</template>
+
+<!-- ==================== 22. 头像与标识徽记 ==================== -->
+<template data-component="avatar">
+  <div class="guide-vgroup" data-variant="text">
+    <span class="guide-vlabel">text · 文字工作区徽记</span>
+    <div class="guide-row" data-state="default"><span class="dm-avatar">甲</span><span class="dm-avatar">WS</span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="icon">
+    <span class="guide-vlabel">icon · 图标徽记</span>
+    <div class="guide-row" data-state="default"><span class="dm-avatar" aria-label="本地加密库"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4"/></svg></span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="group">
+    <span class="guide-vlabel">group · 叠放徽记组</span>
+    <div class="dm-avatar-group" data-state="default"><span class="dm-avatar">DOC</span><span class="dm-avatar">XLS</span><span class="dm-avatar">PDF</span></div>
+  </div>
+</template>
+
+<!-- ==================== 23. 折叠面板 ==================== -->
+<template data-component="accordion">
+  <div class="guide-vgroup" data-variant="single">
+    <span class="guide-vlabel">single · 手风琴单开模式（+ / × 精密变形）</span>
+    <div class="dm-accordion" data-accordion="single" data-state="default hover focus expanded disabled">
+      <div class="dm-acc-item">
+        <button type="button" class="dm-acc-trigger" aria-expanded="true" aria-controls="pv-acc-p1">
+          <span>断网后是否仍可完整脱敏与还原？</span>
+          <svg class="dm-acc-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <div class="dm-acc-panel" id="pv-acc-p1">可以。规则正则、自定义别名库与文档解析均在浏览器本地完成。</div>
+      </div>
+      <div class="dm-acc-item">
+        <button type="button" class="dm-acc-trigger" aria-expanded="false" aria-controls="pv-acc-p2">
+          <span>映射字典如何跨文档复用？</span>
+          <svg class="dm-acc-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <div class="dm-acc-panel" id="pv-acc-p2" hidden>按项目工作区隔离并持久化至本地 IndexedDB，同项目文档共享编号体系。</div>
+      </div>
+      <div class="dm-acc-item">
+        <button type="button" class="dm-acc-trigger" aria-expanded="false" aria-controls="pv-acc-p3" disabled>
+          <span>已归档锁定条目（禁用态）</span>
+          <svg class="dm-acc-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <div class="dm-acc-panel" id="pv-acc-p3" hidden>不可展开内容。</div>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="multi">
+    <span class="guide-vlabel">multi · 多项可同时展开</span>
+    <div class="dm-accordion" data-accordion="multi" data-state="default expanded">
+      <div class="dm-acc-item">
+        <button type="button" class="dm-acc-trigger" aria-expanded="true" aria-controls="pv-acc-m1">
+          <span>规则层说明</span>
+          <svg class="dm-acc-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <div class="dm-acc-panel" id="pv-acc-m1">多开模式下可同时对照两条以上规则说明。</div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 24. 提示条 ==================== -->
+<template data-component="alert">
+  <div class="guide-vgroup" data-variant="info">
+    <span class="guide-vlabel">info · 中性信息提示条</span>
+    <div class="dm-alert dm-alert-info" role="note" data-state="default"><span>当前工作区已启用别名自动归一，共挂载 14 组规则。</span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="success">
+    <span class="guide-vlabel">success · 本地校验成功提示条</span>
+    <div class="dm-alert dm-alert-success" role="status" data-state="default"><span>还原完成：全部 12 处实体已精确回填至对应位置。</span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="warning">
+    <span class="guide-vlabel">warning · 人工复核警示条（可关闭）</span>
+    <div class="guide-col">
+      <div class="dm-alert dm-alert-warning pv-alert-item" role="status" data-state="dismissible">
+        <span>检测到 1 处模糊改写占位符，请点击芯片核对原文后再导出。</span>
+        <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-dismiss-target=".dm-alert">关闭</button>
+      </div>
+      <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-restore-group=".pv-alert-item" style="align-self:flex-start;">恢复提示条</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="danger">
+    <span class="guide-vlabel">danger · 错误阻断提示条</span>
+    <div class="dm-alert dm-alert-danger" role="alert" data-state="default"><span>导入失败：文件已加密保护，请先解除文档打开密码后重新导入。</span></div>
+  </div>
+</template>
+
+<!-- ==================== 25. 全局提示 Toast ==================== -->
+<template data-component="toast">
+  <div class="guide-vgroup" data-variant="success">
+    <span class="guide-vlabel">success · 成功操作反馈</span>
+    <div class="guide-row" data-state="default active">
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" data-toast-tone="success" data-toast-msg="已复制脱敏文本至本地工作区。">触发成功 Toast</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="warning">
+    <span class="guide-vlabel">warning · 警示提示</span>
+    <div class="guide-row" data-state="default active">
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" data-toast-tone="warning" data-toast-msg="尚有 2 处模糊匹配未确认。">触发警示 Toast</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="danger">
+    <span class="guide-vlabel">danger · 失败提示</span>
+    <div class="guide-row" data-state="default active">
+      <button type="button" class="dm-btn dm-btn-danger dm-btn-sm" data-toast-tone="danger" data-toast-msg="字典校验未通过，请检查口令。">触发失败 Toast</button>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 26. 模态框与二次确认 ==================== -->
+<template data-component="modal">
+  <div class="guide-vgroup" data-variant="standard">
+    <span class="guide-vlabel">standard · 常规模态框（支持 Esc 关闭与回焦）</span>
+    <div class="guide-row" data-state="default expanded">
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" data-open-dialog="pv-modal-std">打开标准模态框</button>
+    </div>
+    <div class="dm-overlay" id="pv-modal-std" hidden>
+      <div class="dm-modal" role="dialog" aria-modal="true" aria-labelledby="pv-modal-std-t">
+        <div class="dm-card-head">
+          <span id="pv-modal-std-t" style="font-weight:600;">导出加密字典备份</span>
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-close-dialog aria-label="关闭弹窗">关闭</button>
+        </div>
+        <div class="dm-card-body" style="font-size:13px;color:var(--text-muted);">导出文件采用本地对称加密封装，请妥善保存口令，平台不留存副本。</div>
+        <div class="dm-card-foot">
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-close-dialog>取消</button>
+          <button type="button" class="dm-btn dm-btn-primary dm-btn-sm" data-close-dialog>确认导出</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="confirm-danger">
+    <span class="guide-vlabel">confirm-danger · 不可逆危险二次确认</span>
+    <div class="guide-row" data-state="default expanded">
+      <button type="button" class="dm-btn dm-btn-danger dm-btn-sm" data-open-dialog="pv-modal-danger">打开危险确认框</button>
+    </div>
+    <div class="dm-overlay" id="pv-modal-danger" hidden>
+      <div class="dm-modal" role="alertdialog" aria-modal="true" aria-labelledby="pv-modal-d-t">
+        <div class="dm-card-head">
+          <span id="pv-modal-d-t" style="font-weight:600;color:var(--state-danger);">确认销毁当前工作区字典？</span>
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-close-dialog aria-label="关闭危险确认">关闭</button>
+        </div>
+        <div class="dm-card-body" style="font-size:13px;color:var(--text-muted);">销毁后将无法再使用本工作区映射还原既有脱敏文档，该操作不可撤销。</div>
+        <div class="dm-card-foot">
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-close-dialog>保留字典</button>
+          <button type="button" class="dm-btn dm-btn-danger dm-btn-sm" data-close-dialog>确认销毁</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 27. 侧边抽屉 ==================== -->
+<template data-component="drawer">
+  <div class="guide-vgroup" data-variant="right">
+    <span class="guide-vlabel">right · 右侧详情抽屉（支持 Esc 与遮罩关闭）</span>
+    <div class="guide-row" data-state="default expanded">
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" data-open-dialog="pv-drawer-r">打开详情抽屉</button>
+    </div>
+    <div class="dm-drawer-overlay" id="pv-drawer-r" hidden>
+      <div class="dm-drawer" role="dialog" aria-modal="true" aria-labelledby="pv-drawer-r-t">
+        <div class="dm-card-head">
+          <span id="pv-drawer-r-t" style="font-weight:600;">实体别名详情</span>
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" data-close-dialog>收起</button>
+        </div>
+        <div class="dm-drawer-body">
+          <dl class="dm-desc dm-desc-bordered">
+            <div class="dm-desc-item"><dt>标准占位符</dt><dd class="dm-mono" style="color:var(--ent-org);">[ORG-01]</dd></div>
+            <div class="dm-desc-item"><dt>已归并别名</dt><dd>3 个</dd></div>
+          </dl>
+        </div>
+        <div class="dm-card-foot">
+          <button type="button" class="dm-btn dm-btn-primary dm-btn-sm" data-close-dialog>完成查看</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 28. 空态 ==================== -->
+<template data-component="empty">
+  <div class="guide-vgroup" data-variant="page">
+    <span class="guide-vlabel">page · 整页空态（图标 + 指引文案 + 主按钮）</span>
+    <div class="dm-empty" data-state="default">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="4" y="6" width="24" height="20" rx="4" stroke="currentColor" stroke-width="1.5" opacity="0.55"/><path d="M10 14h12M10 19h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <div style="font-size:14px;font-weight:500;">当前工作区尚未导入文档</div>
+      <div style="font-size:12px;color:var(--text-muted);">拖入本地 Word、Excel、PDF 或 Markdown 文件，即可在离线环境下自动识别敏感实体。</div>
+      <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">导入首份文档</button>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="inline">
+    <span class="guide-vlabel">inline · 局部空态（单行精简提示）</span>
+    <div class="dm-empty dm-empty-inline" data-state="default">暂无自定义别名规则，点击右上角「新增规则」添加。</div>
+  </div>
+</template>
+
+<!-- ==================== 29. 加载、进度与骨架屏 ==================== -->
+<template data-component="loading">
+  <div class="guide-vgroup" data-variant="spinner">
+    <span class="guide-vlabel">spinner · L1 唯一允许的连续加载态</span>
+    <div class="guide-row" data-state="loading"><span class="dm-spin" aria-hidden="true"></span><span style="font-size:13px;color:var(--text-muted);">正在本地解析文档结构…</span></div>
+  </div>
+  <div class="guide-vgroup" data-variant="progress">
+    <span class="guide-vlabel">progress · 确定性进度条</span>
+    <div class="guide-col" data-state="loading">
+      <div class="guide-vlabel">本地模型权重加载 · 68%</div>
+      <div class="dm-progress" role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100" aria-label="解析进度"><div class="dm-progress-bar" style="width:68%;"></div></div>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="skeleton">
+    <span class="guide-vlabel">skeleton · 静止低对比结构骨架（无刺眼闪动）</span>
+    <div class="guide-col" data-state="loading" aria-label="内容加载骨架">
+      <div class="dm-skeleton" style="width:62%;"></div>
+      <div class="dm-skeleton" style="width:94%;"></div>
+      <div class="dm-skeleton" style="width:78%;"></div>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== 30. 工具提示 ==================== -->
+<template data-component="tooltip">
+  <div class="guide-vgroup" data-variant="top">
+    <span class="guide-vlabel">top · 顶部悬浮/聚焦提示</span>
+    <div class="dm-tooltip-wrap" data-state="default hover focus">
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm" aria-describedby="pv-tip-top">悬停或聚焦查看</button>
+      <span id="pv-tip-top" role="tooltip" class="dm-tooltip dm-tooltip-top">按项目隔离存储，不跨区共享编号</span>
+    </div>
+  </div>
+  <div class="guide-vgroup" data-variant="bottom">
+    <span class="guide-vlabel">bottom · 底部悬浮/聚焦提示</span>
+    <div class="dm-tooltip-wrap" data-state="default hover focus">
+      <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm" aria-describedby="pv-tip-bot">底部提示示例</button>
+      <span id="pv-tip-bot" role="tooltip" class="dm-tooltip dm-tooltip-bottom">支持快捷键 Esc 退出</span>
+    </div>
+  </div>
+</template>
+
+<!-- ==========================================================================
+     通用页面模式骨架（5 套，仅通用占位内容，不含真实业务记录或路由）
+     ========================================================================== -->
+
+<template data-pattern="workbench">
+  <div class="guide-col">
+    <nav class="dm-navbar" aria-label="工作台模式顶栏">
+      <a href="#pattern-workbench" class="dm-brand"><img src="favicon.svg" width="22" height="22" alt="data-mask"><span>data-mask</span></a>
+      <div class="dm-nav-list">
+        <a href="#pattern-workbench" class="dm-link dm-link-nav" aria-current="page">审校工作台</a>
+        <a href="#pattern-list" class="dm-link dm-link-nav">文档列表</a>
+        <a href="#pattern-settings" class="dm-link dm-link-nav">本地设置</a>
+      </div>
+      <span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>断网可用</span></span>
+    </nav>
+    <div class="dm-shell">
+      <aside class="dm-sidebar" aria-label="工作台侧栏">
+        <div class="dm-sidebar-group">项目工作区</div>
+        <button type="button" class="dm-sidebar-item" aria-current="page"><span>工作区甲</span><span class="dm-counter">5</span></button>
+        <button type="button" class="dm-sidebar-item"><span>工作区乙</span><span class="dm-counter">2</span></button>
+      </aside>
+      <div class="dm-chassis-stage">
+        <div class="dm-chassis-under" aria-hidden="true"><span class="dm-chassis-tick"></span></div>
+        <section class="dm-card" aria-label="双栏审校主体">
+          <div class="dm-toolbar">
+            <span class="dm-mono" style="font-size:12px;">样例文档-01.docx</span>
+            <div class="dm-segmented" data-segmented role="group" aria-label="工作台模式">
+              <button type="button" class="dm-seg-btn" aria-pressed="true"><span class="dm-seg-dot" aria-hidden="true"></span><span>脱敏审校</span></button>
+              <button type="button" class="dm-seg-btn" aria-pressed="false"><span class="dm-seg-dot" aria-hidden="true"></span><span>结果还原</span></button>
+            </div>
+            <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">复制脱敏版</button>
+          </div>
+          <div class="dm-wb-grid">
+            <div class="dm-wb-pane">
+              <div class="guide-vlabel" style="margin-bottom:10px;">文档正文区（通用占位）</div>
+              <p style="margin:0;font-size:15px;line-height:2.05;">
+                本段为通用占位文本，包含
+                <span class="dm-tag dm-tag-org"><span>示例机构甲</span><span class="dm-mono">[ORG-01]</span></span>、
+                <span class="dm-tag dm-tag-person"><span>示例人名甲</span><span class="dm-mono">[PER-01]</span></span>
+                与
+                <span class="dm-tag dm-tag-money"><span>占位金额</span><span class="dm-mono">[AMT-01]</span></span>，
+                用于展示实时的双层审校密度。
+              </p>
+            </div>
+            <div class="dm-wb-pane dm-wb-pane-right">
+              <div class="guide-vlabel" style="margin-bottom:10px;">项目映射字典</div>
+              <ul class="dm-list">
+                <li class="dm-list-row is-active"><span>示例机构甲</span><span class="dm-mono" style="color:var(--ent-org);">[ORG-01]</span></li>
+                <li class="dm-list-row"><span>示例人名甲</span><span class="dm-mono" style="color:var(--ent-person);">[PER-01]</span></li>
+                <li class="dm-list-row"><span>占位金额</span><span class="dm-mono" style="color:var(--ent-money);">[AMT-01]</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template data-pattern="list">
+  <div class="guide-col">
+    <nav class="dm-navbar" aria-label="列表页顶栏">
+      <span class="dm-brand"><img src="favicon.svg" width="20" height="20" alt="data-mask"><span>工作区文档列表</span></span>
+      <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">导入本地文档</button>
+    </nav>
+    <div class="dm-shell">
+      <aside class="dm-sidebar" aria-label="列表侧栏">
+        <div class="dm-sidebar-group">状态视图</div>
+        <button type="button" class="dm-sidebar-item" aria-current="page"><span>全部文档</span><span class="dm-counter">8</span></button>
+        <button type="button" class="dm-sidebar-item"><span>待人工复核</span><span class="dm-counter">2</span></button>
+      </aside>
+      <div class="guide-col">
+        <div class="dm-form-inline">
+          <div class="dm-input-wrap" style="flex:1;min-width:180px;"><input class="dm-input" type="text" aria-label="列表筛选关键词" placeholder="按占位文档名筛选…"></div>
+          <button type="button" class="dm-btn dm-btn-secondary">应用筛选</button>
+        </div>
+        <div class="dm-batch-bar">
+          <span>已选中 1 份文档</span>
+          <div class="guide-row">
+            <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm">批量导出脱敏版</button>
+            <button type="button" class="dm-btn dm-btn-danger dm-btn-sm">移出工作区</button>
+          </div>
+        </div>
+        <div class="dm-table-wrap">
+          <table class="dm-table">
+            <thead><tr><th>占位文件名</th><th>状态</th><th class="is-num">命中实体</th><th>最近更新</th></tr></thead>
+            <tbody>
+              <tr class="is-selected"><td class="dm-mono">样例文档-01.docx</td><td><span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>已脱敏</span></span></td><td class="is-num">18</td><td class="dm-mono">2026-11-29</td></tr>
+              <tr><td class="dm-mono">样例表格-02.xlsx</td><td><span class="dm-status dm-status-warn"><span class="dm-dot" aria-hidden="true"></span><span>待复核</span></span></td><td class="is-num">9</td><td class="dm-mono">2026-11-28</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <nav class="dm-pagination" aria-label="列表分页">
+          <button type="button" class="dm-page-btn" disabled>上一页</button>
+          <button type="button" class="dm-page-btn" aria-current="page">1</button>
+          <button type="button" class="dm-page-btn">2</button>
+          <button type="button" class="dm-page-btn">下一页</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template data-pattern="detail">
+  <div class="guide-col">
+    <nav aria-label="详情页路径">
+      <ol class="dm-breadcrumb">
+        <li><a href="#pattern-list">工作区甲</a></li>
+        <li aria-hidden="true">/</li>
+        <li aria-current="page">样例文档-01.docx</li>
+      </ol>
+    </nav>
+    <div class="dm-card">
+      <div class="dm-card-head">
+        <div>
+          <div style="font-size:16px;font-weight:600;">样例文档-01.docx</div>
+          <div class="guide-vlabel">文档审校详情骨架</div>
+        </div>
+        <div class="guide-row">
+          <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm">导出审计摘要</button>
+          <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">进入还原</button>
+        </div>
+      </div>
+      <div class="dm-card-body guide-col">
+        <dl class="dm-desc dm-desc-bordered">
+          <div class="dm-desc-item"><dt>识别引擎</dt><dd>规则正则 + 本地词库</dd></div>
+          <div class="dm-desc-item"><dt>命中实体</dt><dd class="dm-mono">18 处</dd></div>
+          <div class="dm-desc-item"><dt>待复核</dt><dd class="dm-mono" style="color:var(--accent);">1 处</dd></div>
+        </dl>
+        <div class="dm-alert dm-alert-warning" role="status"><span>第 3 段存在 1 处模糊改写编号，请核对原文后导出最终文档。</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template data-pattern="settings">
+  <div class="dm-card">
+    <div class="dm-card-head">
+      <span style="font-weight:600;">本地规则与安全配置</span>
+      <span class="dm-status dm-status-local"><span class="dm-dot" aria-hidden="true"></span><span>仅存本机</span></span>
+    </div>
+    <div class="dm-card-body guide-col">
+      <div class="dm-switch-row">
+        <div><div style="font-size:13px;font-weight:500;">启用同项目别名自动归一</div><div class="guide-vlabel">同工作区内简称与全称共享同一占位符</div></div>
+        <button type="button" class="dm-switch" role="switch" aria-checked="true" aria-label="启用别名自动归一" data-switch></button>
+      </div>
+      <div class="dm-switch-row">
+        <div><div style="font-size:13px;font-weight:500;">导出字典强制口令加密</div><div class="guide-vlabel">防止明文映射表意外离开受控设备</div></div>
+        <button type="button" class="dm-switch" role="switch" aria-checked="true" aria-label="启用导出加密" data-switch></button>
+      </div>
+      <div class="dm-alert dm-alert-danger" role="note">
+        <span>危险区域：清空本地 IndexedDB 将删除全部工作区映射表。</span>
+        <button type="button" class="dm-btn dm-btn-danger dm-btn-sm">清理全部本地数据</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template data-pattern="states">
+  <div class="guide-col">
+    <div class="dm-empty">
+      <div style="font-size:14px;font-weight:500;">空态 · 暂无可审校文档</div>
+      <div style="font-size:12px;color:var(--text-muted);">导入本地文档后自动启动离线识别。</div>
+      <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">导入文档</button>
+    </div>
+    <div class="dm-card">
+      <div class="dm-card-body guide-col">
+        <div class="guide-row"><span class="dm-spin" aria-hidden="true"></span><span style="font-size:13px;">加载态 · 正在构建本地实体索引…</span></div>
+        <div class="dm-skeleton" style="width:80%;"></div>
+        <div class="dm-skeleton" style="width:55%;"></div>
+      </div>
+    </div>
+    <div class="dm-alert dm-alert-danger" role="alert">
+      <span>错误态 · 文件损坏或受密码保护，无法读取正文。</span>
+      <button type="button" class="dm-btn dm-btn-secondary dm-btn-sm">重新选择文件</button>
+    </div>
+    <div class="dm-card">
+      <div class="dm-card-body guide-col">
+        <span class="dm-status dm-status-warn" style="align-self:flex-start;"><span class="dm-dot" aria-hidden="true"></span><span>受限态 · 无访问权限</span></span>
+        <div style="font-size:13px;color:var(--text-muted);">该本地加密工作区已上锁，当前会话缺少解锁口令。请输入口令或切换至其他公开本地工作区。</div>
+        <div class="guide-row">
+          <button type="button" class="dm-btn dm-btn-primary dm-btn-sm">输入口令解锁</button>
+          <button type="button" class="dm-btn dm-btn-ghost dm-btn-sm">返回工作区列表</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
