@@ -1,10 +1,12 @@
-import { generateSafeScaleFactor } from './masker';
-import type { ProjectWorkspace } from './types';
+import { generateSafeScaleFactor, nextPlaceholder } from './masker';
+import type { EntityEntry, ProjectWorkspace, ReusableGlossaryEntry } from './types';
 
 const DB_NAME = 'data-mask-local-vault';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
+const STORE_GLOSSARY = 'glossary';
 const FALLBACK_KEY = 'data-mask-projects-fallback-v1';
+const GLOSSARY_FALLBACK_KEY = 'data-mask-glossary-fallback-v1';
 
 export function createEmptyProject(name: string): ProjectWorkspace {
   const now = Date.now();
@@ -34,6 +36,9 @@ function openVaultDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
           db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
         }
+        if (!db.objectStoreNames.contains(STORE_GLOSSARY)) {
+          db.createObjectStore(STORE_GLOSSARY, { keyPath: 'id' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -55,8 +60,7 @@ export async function loadAllProjects(): Promise<ProjectWorkspace[]> {
   }
   return new Promise((resolve) => {
     const tx = db.transaction(STORE_PROJECTS, 'readonly');
-    const store = tx.objectStore(STORE_PROJECTS);
-    const req = store.getAll();
+    const req = tx.objectStore(STORE_PROJECTS).getAll();
     req.onsuccess = () => {
       const list = (req.result as ProjectWorkspace[]).sort((a, b) => b.updatedAt - a.updatedAt);
       resolve(list);
@@ -101,17 +105,138 @@ export async function deleteProject(projectId: string): Promise<void> {
   });
 }
 
+/* ==================== Global Reusable Glossary (Cross-Project Dictionary) ==================== */
+
+export async function loadGlossary(): Promise<ReusableGlossaryEntry[]> {
+  const db = await openVaultDb();
+  if (!db) {
+    try {
+      const raw = localStorage.getItem(GLOSSARY_FALLBACK_KEY);
+      return raw ? (JSON.parse(raw) as ReusableGlossaryEntry[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE_GLOSSARY, 'readonly');
+    const req = tx.objectStore(STORE_GLOSSARY).getAll();
+    req.onsuccess = () => {
+      const list = (req.result as ReusableGlossaryEntry[]).sort((a, b) => b.updatedAt - a.updatedAt);
+      resolve(list);
+    };
+    req.onerror = () => resolve([]);
+  });
+}
+
+export async function saveGlossary(entries: ReusableGlossaryEntry[]): Promise<void> {
+  const db = await openVaultDb();
+  if (!db) {
+    try {
+      localStorage.setItem(GLOSSARY_FALLBACK_KEY, JSON.stringify(entries));
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_GLOSSARY, 'readwrite');
+    const store = tx.objectStore(STORE_GLOSSARY);
+    store.clear();
+    for (const item of entries) {
+      store.put(item);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Promote one or more project entities (including merged aliases) into the global reusable glossary */
+export function mergeEntitiesIntoGlossary(
+  glossary: ReusableGlossaryEntry[],
+  entities: EntityEntry[]
+): ReusableGlossaryEntry[] {
+  const next = glossary.map((g) => ({ ...g, aliases: [...g.aliases] }));
+  const now = Date.now();
+
+  for (const ent of entities) {
+    const cleanCanonical = ent.canonical.trim();
+    if (!cleanCanonical) continue;
+    const existingIdx = next.findIndex(
+      (g) => g.canonical === cleanCanonical || g.aliases.includes(cleanCanonical)
+    );
+    if (existingIdx !== -1) {
+      const target = next[existingIdx];
+      const mergedAliases = new Set([...target.aliases, ...ent.aliases]);
+      mergedAliases.delete(target.canonical);
+      target.aliases = [...mergedAliases];
+      target.updatedAt = now;
+    } else {
+      next.unshift({
+        id: `gl_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        category: ent.category,
+        canonical: cleanCanonical,
+        aliases: [...ent.aliases],
+        updatedAt: now,
+      });
+    }
+  }
+  return next;
+}
+
+/**
+ * Apply global reusable glossary entries into a target project.
+ * Reuses canonical + aliases while generating fresh isolated placeholders for the target project!
+ */
+export function applyGlossaryToProject(
+  project: ProjectWorkspace,
+  glossaryItems: ReusableGlossaryEntry[]
+): { project: ProjectWorkspace; addedCount: number } {
+  const nextEntities = project.entities.map((e) => ({ ...e, aliases: [...e.aliases] }));
+  let addedCount = 0;
+
+  for (const g of glossaryItems) {
+    const existing = nextEntities.find(
+      (e) => e.canonical === g.canonical || e.aliases.includes(g.canonical)
+    );
+    if (existing) {
+      const mergedAliases = new Set([...existing.aliases, ...g.aliases]);
+      mergedAliases.delete(existing.canonical);
+      existing.aliases = [...mergedAliases];
+      continue;
+    }
+
+    const entry: EntityEntry = {
+      id: `ent_gl_${Math.random().toString(36).slice(2, 10)}`,
+      category: g.category,
+      canonical: g.canonical,
+      aliases: [...g.aliases],
+      placeholder: nextPlaceholder(g.category, nextEntities),
+      enabled: true,
+      source: 'glossary',
+    };
+    nextEntities.push(entry);
+    addedCount += 1;
+  }
+
+  return {
+    project: { ...project, entities: nextEntities, updatedAt: Date.now() },
+    addedCount,
+  };
+}
+
 export async function wipeAllLocalVaultData(): Promise<void> {
   try {
     localStorage.removeItem(FALLBACK_KEY);
+    localStorage.removeItem(GLOSSARY_FALLBACK_KEY);
   } catch {
     // ignore
   }
   const db = await openVaultDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
-    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    const tx = db.transaction([STORE_PROJECTS, STORE_GLOSSARY], 'readwrite');
     tx.objectStore(STORE_PROJECTS).clear();
+    tx.objectStore(STORE_GLOSSARY).clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => resolve();
   });
@@ -148,7 +273,11 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-async function deriveAesKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
+async function deriveAesKey(
+  password: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number
+): Promise<CryptoKey> {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
@@ -160,7 +289,6 @@ async function deriveAesKey(password: string, salt: Uint8Array<ArrayBuffer>, ite
   );
 }
 
-/** Encrypt a project mapping vault locally using Web Crypto PBKDF2 + AES-256-GCM */
 export async function exportEncryptedVault(project: ProjectWorkspace, password: string): Promise<string> {
   if (!password || password.length < 4) {
     throw new Error('加密密码至少需要 4 位字符');
@@ -188,7 +316,6 @@ export async function exportEncryptedVault(project: ProjectWorkspace, password: 
   return JSON.stringify(envelope, null, 2);
 }
 
-/** Decrypt a .dmvault backup file locally */
 export async function importEncryptedVault(jsonText: string, password: string): Promise<ProjectWorkspace> {
   let envelope: EncryptedVaultEnvelope;
   try {

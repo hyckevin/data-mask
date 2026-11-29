@@ -1,6 +1,6 @@
 export type EntityCategory = 'org' | 'person' | 'proj' | 'money' | 'contact';
 
-export type EntitySource = 'rule' | 'heuristic' | 'ai' | 'manual';
+export type EntitySource = 'rule' | 'heuristic' | 'ai' | 'manual' | 'glossary';
 
 export interface EntityEntry {
   id: string;
@@ -12,6 +12,16 @@ export interface EntityEntry {
   source: EntitySource;
   /** Optional custom numeric value for money entries */
   numericValue?: number;
+}
+
+/** Global cross-project reusable dictionary entry (reuses canonical + aliases, assigns fresh isolated placeholders per project) */
+export interface ReusableGlossaryEntry {
+  id: string;
+  category: EntityCategory;
+  canonical: string;
+  aliases: string[];
+  note?: string;
+  updatedAt: number;
 }
 
 export interface MoneyScaleConfig {
@@ -117,17 +127,21 @@ export type AiModelId =
   | 'Xenova/bert-base-multilingual-cased-ner-hrl'
   | 'CheezOne/pii-detector-cjk-small';
 
-export type AiMirrorMode = 'hf' | 'hf-mirror';
+export type AiMirrorMode = 'auto' | 'hf-mirror' | 'hf';
 
 export interface AiEngineState {
-  status: 'idle' | 'downloading' | 'loading' | 'ready' | 'running' | 'error';
+  status: 'idle' | 'probing' | 'downloading' | 'loading' | 'verifying' | 'ready' | 'running' | 'error';
   modelId: AiModelId;
-  mirror: AiMirrorMode;
+  mirrorMode: AiMirrorMode;
+  activeMirror?: 'hf-mirror' | 'hf';
+  mirrorLatencyMs?: number;
   device: 'webgpu' | 'wasm' | 'unknown';
   progress: number;
   progressFile?: string;
   message: string;
   cached: boolean;
+  verified: boolean;
+  verifiedAt?: number;
 }
 
 export const CATEGORY_META: Record<

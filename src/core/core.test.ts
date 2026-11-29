@@ -10,7 +10,13 @@ import {
   unscaleMoneyText,
 } from './masker';
 import { analyzeRestore } from './restorer';
-import { createEmptyProject, exportEncryptedVault, importEncryptedVault } from './storage';
+import {
+  applyGlossaryToProject,
+  createEmptyProject,
+  exportEncryptedVault,
+  importEncryptedVault,
+  mergeEntitiesIntoGlossary,
+} from './storage';
 import { maskXlsxBuffer, parseXlsx, restoreXlsxBuffer } from './xlsxProcessor';
 
 async function buildSplitRunDocx(): Promise<ArrayBuffer> {
@@ -269,5 +275,31 @@ describe('data-mask core engine', () => {
     expect(restored.entities[0].canonical).toBe('星海智造科技有限公司');
 
     await expect(importEncryptedVault(exported, 'WrongPass')).rejects.toThrow(/解密失败/);
+  });
+
+  it('promotes project entities with aliases to global glossary and re-applies with isolated placeholders', () => {
+    const projA = createEmptyProject('项目A');
+    projA.entities = [
+      {
+        id: 'e1',
+        category: 'org',
+        canonical: '星海智造科技有限公司',
+        aliases: ['星海智造', '星海'],
+        placeholder: '【公司C】',
+        enabled: true,
+        source: 'manual',
+      },
+    ];
+
+    const glossary = mergeEntitiesIntoGlossary([], projA.entities);
+    expect(glossary).toHaveLength(1);
+    expect(glossary[0].aliases).toEqual(['星海智造', '星海']);
+
+    const projB = createEmptyProject('新项目B');
+    const { project: updatedB, addedCount } = applyGlossaryToProject(projB, glossary);
+    expect(addedCount).toBe(1);
+    // Reuses aliases cleanly while assigning a fresh isolated placeholder 【公司A】 for Project B!
+    expect(updatedB.entities[0].placeholder).toBe('【公司A】');
+    expect(updatedB.entities[0].aliases).toEqual(['星海智造', '星海']);
   });
 });

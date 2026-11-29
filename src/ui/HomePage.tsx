@@ -1,0 +1,437 @@
+import { useState } from 'react';
+import { ArrowRight, Check, ChevronDown, Sparkles } from 'lucide-react';
+import { BrandIcon } from './BrandIcon';
+
+interface HomePageProps {
+  onEnterWorkbench: () => void;
+  onLaunchDemo: () => void;
+  isOnline: boolean;
+}
+
+const DEMO_ENTITIES = [
+  { id: 'org', orig: '星海智造科技有限公司', alias: '星海智造', token: '【公司A】', cat: 'org' },
+  { id: 'proj', orig: '北极星二期', alias: '', token: '【项目A】', cat: 'proj' },
+  { id: 'person', orig: '陈明远', alias: '', token: '【高管A】', cat: 'person' },
+  { id: 'money', orig: '¥1,280 万', alias: '', token: '【金额1】', scaled: '¥1,920 万', cat: 'money' },
+  { id: 'contact', orig: 'chen@xinghai.example', alias: '', token: '【联络1】', cat: 'contact' },
+] as const;
+
+const LAYERS = [
+  {
+    id: 'review',
+    label: '双栏审校',
+    title: '划词即补标，点击去误标',
+    desc: '所有修改实时同步至本项目映射表，系列文档共用同一套代号，跨文件永不串号。',
+    demoTitle: '多文档共享队列 · 实时同步',
+    items: [
+      { left: '合作备忘_北极星.docx', right: '星海智造科技有限公司 → 【公司A】' },
+      { left: '项目预算表.xlsx', right: '沿用本项目 【公司A】 · 公式自动重算' },
+      { left: '尽调访谈纪要.md', right: '划选「星海」→ 自动归入 【公司A】 别名' },
+    ],
+  },
+  {
+    id: 'glossary',
+    label: '可复用词库与缩放',
+    title: '沉淀常用别名，金额等比不失真',
+    desc: '常用公司与同事名单一键存入全局词库，新项目导入即复用别名规则并重编独立代号；财务数字按本地系数等比缩放，大模型照常算比例。',
+    demoTitle: '双层字典结构 · 隔离又省力',
+    items: [
+      { left: '全局常用词库', right: '星海智造科技有限公司 + 星海智造（复用别名）' },
+      { left: '本项目独立编号', right: '自动分配 【公司A】，与其它项目彻底隔离' },
+      { left: '本地等比系数 ×1.50', right: '¥1,280 万 → ¥1,920 万（同比占比不变）' },
+    ],
+  },
+  {
+    id: 'restore',
+    label: '容错一键还原',
+    title: '大模型写歪代号，也能标黄找回',
+    desc: '导出自带防呆指令头；贴回回复或改写后的文档时精准项绿标回填，被改歪的代号标黄待审，单击即补回。',
+    demoTitle: '还原防漏扫描 · 精准 + 模糊',
+    items: [
+      { left: '【公司A】 / ¥1,920 万', right: '精准回填 → 星海智造科技有限公司 / ¥1,280 万' },
+      { left: '公司 A / [公司B] / A项目', right: '标黄提醒变形代号 → 单击一键补回' },
+      { left: '未知残留【公司Z】', right: '自动告警，防止带着代号发给客户' },
+    ],
+  },
+];
+
+const FAQS = [
+  {
+    q: '如何确认文件真的没有上传到任何服务器？',
+    a: '所有文档解析、敏感词识别、本地中文 AI 推理、映射字典存储与加密备份全在你的浏览器内存中完成。首次缓存模型后直接断开网络，全部功能照常运行。',
+  },
+  {
+    q: '一个项目有多份 Word / Excel / 纪要，怎么避免代号串号？',
+    a: '将同一系列的多份文件直接拖入同一个「项目空间」，它们共享同一份实时映射表与等比系数，支持批量打包导出脱敏文件；跨项目的高频公司与人员名单可沉淀进「全局常用词库」，新项目一键导入复用别名并重新独立编号。',
+  },
+  {
+    q: '换电脑怎么办？本地字典会丢吗？',
+    a: '映射表按项目隔离保存在浏览器本地数据库中。你可以随时设置密码导出 AES-256-GCM 加密备份文件（.dmvault），在新设备用同一密码本地解密恢复，也可一键彻底清空本机数据。',
+  },
+];
+
+export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline }: HomePageProps) {
+  const [deckMode, setDeckMode] = useState<'mask' | 'restore'>('mask');
+  const [scaleOn, setScaleOn] = useState(true);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [fuzzyConfirmed, setFuzzyConfirmed] = useState(false);
+  const [activeLayer, setActiveLayer] = useState(0);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const moneyDisplay = scaleOn ? '¥1,920 万' : '【金额1】';
+
+  return (
+    <div className="app-shell">
+      {/* Minimal Sticky Topbar */}
+      <header className="topbar">
+        <div className="topbar-left">
+          <div className="brand-mark">
+            <BrandIcon size={24} />
+            <span>data-mask</span>
+          </div>
+        </div>
+
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 26, fontSize: 13.5, color: 'var(--text-2)' }}>
+          <a href="#preview">工作台</a>
+          <a href="#layers">机制</a>
+          <a href="#faq">问答</a>
+        </nav>
+
+        <div className="topbar-right">
+          <div className="status-chip mono">
+            <span className="status-dot" />
+            <span>{isOnline ? '纯本地 · 0 KB 出网' : '已断网运行'}</span>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onEnterWorkbench}>
+            进入工作台
+          </button>
+        </div>
+      </header>
+
+      <main className="home-wrap">
+        {/* 1. Editorial Hero + Interactive Mini Workbench */}
+        <section className="home-hero" id="preview">
+          <h1 className="home-h1">
+            真数据留本机，
+            <br />
+            <span className="em">影子</span>交给大模型。
+          </h1>
+          <p className="home-sub">Word · Excel · PDF 纯本地脱敏，大模型回复一键还原。</p>
+
+          <div className="home-cta-row">
+            <button type="button" className="btn btn-primary btn-lg" onClick={onEnterWorkbench}>
+              <span>进入工作台</span>
+              <ArrowRight size={16} />
+            </button>
+            <button type="button" className="btn btn-ghost btn-lg" onClick={onLaunchDemo}>
+              <Sparkles size={15} color="var(--accent)" />
+              <span>载入虚构样例体验</span>
+            </button>
+          </div>
+
+          {/* Interactive Dual-Layer Preview */}
+          <div className={`home-deck-wrap ${deckMode === 'restore' ? 'restored' : ''}`}>
+            <div className="home-deck-shadow" aria-hidden="true" />
+            <div className="home-deck">
+              <div className="home-deck-top">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="mono" style={{ fontSize: 12.5, color: 'var(--text)' }}>
+                    合作备忘_北极星.docx
+                  </span>
+                  <span className="mono" style={{ fontSize: 11.5, color: 'var(--trust)' }}>
+                    本地中文 AI · 0 KB 出网
+                  </span>
+                </div>
+
+                <div className="nav-seg" role="tablist" aria-label="演示模式切换">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deckMode === 'mask'}
+                    className={`nav-seg-btn ${deckMode === 'mask' ? 'active' : ''}`}
+                    onClick={() => setDeckMode('mask')}
+                  >
+                    脱敏审校
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deckMode === 'restore'}
+                    className={`nav-seg-btn ${deckMode === 'restore' ? 'active' : ''}`}
+                    onClick={() => setDeckMode('restore')}
+                  >
+                    一键还原
+                  </button>
+                </div>
+              </div>
+
+              <div className="home-deck-grid">
+                <div className="home-deck-left">
+                  {deckMode === 'mask' ? (
+                    <p style={{ margin: 0 }}>
+                      向
+                      <span
+                        className={`ent-mark ent-org ${hoveredId === 'org' ? 'linked' : ''}`}
+                        onMouseEnter={() => setHoveredId('org')}
+                        onMouseLeave={() => setHoveredId(null)}
+                      >
+                        星海智造科技有限公司
+                        <span className="ent-mark-tag">【公司A】</span>
+                      </span>
+                      采购核心模组，代号
+                      <span
+                        className={`ent-mark ent-proj ${hoveredId === 'proj' ? 'linked' : ''}`}
+                        onMouseEnter={() => setHoveredId('proj')}
+                        onMouseLeave={() => setHoveredId(null)}
+                      >
+                        北极星二期
+                        <span className="ent-mark-tag">【项目A】</span>
+                      </span>
+                      ，由
+                      <span
+                        className={`ent-mark ent-person ${hoveredId === 'person' ? 'linked' : ''}`}
+                        onMouseEnter={() => setHoveredId('person')}
+                        onMouseLeave={() => setHoveredId(null)}
+                      >
+                        陈明远
+                        <span className="ent-mark-tag">【高管A】</span>
+                      </span>
+                      牵头，首期报价
+                      <span
+                        className={`ent-mark ent-money ${hoveredId === 'money' ? 'linked' : ''}`}
+                        onMouseEnter={() => setHoveredId('money')}
+                        onMouseLeave={() => setHoveredId(null)}
+                      >
+                        ¥1,280 万
+                        <span className="ent-mark-tag">{moneyDisplay}</span>
+                      </span>
+                      ，联络
+                      <span
+                        className={`ent-mark ent-contact ${hoveredId === 'contact' ? 'linked' : ''}`}
+                        onMouseEnter={() => setHoveredId('contact')}
+                        onMouseLeave={() => setHoveredId(null)}
+                      >
+                        chen@xinghai.example
+                        <span className="ent-mark-tag">【联络1】</span>
+                      </span>
+                      。
+                    </p>
+                  ) : (
+                    <p style={{ margin: 0 }}>
+                      建议要求
+                      <span className="restore-exact">星海智造科技有限公司</span>
+                      在首期款 <span className="restore-exact">¥1,280 万</span> 支付前补充良率验收条款；由
+                      <span className="restore-exact">陈明远</span> 书面确认
+                      <span className="restore-exact">北极星二期</span> 交付基准日，并明确{' '}
+                      <button
+                        type="button"
+                        className={`restore-fuzzy ${fuzzyConfirmed ? 'confirmed' : ''}`}
+                        onClick={() => setFuzzyConfirmed((v) => !v)}
+                      >
+                        <span>{fuzzyConfirmed ? '星海智造科技有限公司' : '公司 A'}</span>
+                        <span className="restore-fuzzy-hint">
+                          {fuzzyConfirmed ? '已补回 ✓' : '→ 确认补回?'}
+                        </span>
+                      </button>{' '}
+                      的二期扩容费用不得单方面上调。
+                    </p>
+                  )}
+                </div>
+
+                <div className="home-deck-right">
+                  {DEMO_ENTITIES.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`home-map-row ent-${item.cat} ${hoveredId === item.id ? 'linked' : ''}`}
+                      onMouseEnter={() => setHoveredId(item.id)}
+                      onMouseLeave={() => setHoveredId(null)}
+                    >
+                      <span style={{ color: 'var(--text)', fontWeight: 500 }}>
+                        {item.orig}
+                        {item.alias && (
+                          <span style={{ fontSize: 11.5, color: 'var(--text-3)', marginLeft: 6 }}>
+                            + {item.alias}
+                          </span>
+                        )}
+                      </span>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--ent-color)' }}>
+                        {item.id === 'money' ? moneyDisplay : item.token}
+                      </span>
+                    </div>
+                  ))}
+
+                  <div
+                    style={{
+                      marginTop: 6,
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--line-soft)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <label className="switch-label" style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                      <input
+                        type="checkbox"
+                        className="toggle-switch"
+                        checked={scaleOn}
+                        onChange={(e) => setScaleOn(e.target.checked)}
+                      />
+                      <span>金额等比缩放 ×1.50</span>
+                    </label>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={onLaunchDemo}>
+                      打开完整演示
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Three Hairline Principles */}
+        <section className="home-principles">
+          <div className="home-principle">
+            <div className="home-principle-no">01</div>
+            <h3>保排版原位替换</h3>
+            <p>Word 保留字体与表格且不漏底层拆词，Excel 保留公式并支持等比缩放。</p>
+          </div>
+          <div className="home-principle">
+            <div className="home-principle-no">02</div>
+            <h3>双层可复用字典</h3>
+            <p>项目内多文档共享编号不串号；高频实体沉淀进全局词库，新项目一键复用。</p>
+          </div>
+          <div className="home-principle">
+            <div className="home-principle-no">03</div>
+            <h3>离线 AI + 容错还原</h3>
+            <p>自动选源缓存中文模型并做完整性校验；大模型写歪代号自动标黄单击补回。</p>
+          </div>
+        </section>
+
+        {/* 3. Three Layered Mechanisms */}
+        <section className="home-sec" id="layers">
+          <div className="home-sec-head">
+            <h2 className="home-sec-title">三层工作机制</h2>
+            <div className="nav-seg" role="tablist">
+              {LAYERS.map((l, idx) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeLayer === idx}
+                  className={`nav-seg-btn ${activeLayer === idx ? 'active' : ''}`}
+                  onClick={() => setActiveLayer(idx)}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="home-layer-grid">
+            <div>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 20, margin: '0 0 12px' }}>
+                {LAYERS[activeLayer].title}
+              </h3>
+              <p style={{ fontSize: 14.5, color: 'var(--text-2)', lineHeight: 1.8, margin: '0 0 22px' }}>
+                {LAYERS[activeLayer].desc}
+              </p>
+              <button type="button" className="btn btn-ghost" onClick={onEnterWorkbench}>
+                立即在工作台使用
+              </button>
+            </div>
+
+            <div className="home-layer-card">
+              <div
+                className="mono"
+                style={{
+                  fontSize: 11.5,
+                  color: 'var(--accent)',
+                  marginBottom: 14,
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {LAYERS[activeLayer].demoTitle}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {LAYERS[activeLayer].items.map((it) => (
+                  <div
+                    key={it.left}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '11px 14px',
+                      borderRadius: 4,
+                      background: 'var(--bg-recess)',
+                      border: '1px solid var(--line-soft)',
+                      fontSize: 13,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ color: 'var(--text)', fontWeight: 500 }}>{it.left}</span>
+                    <span className="mono" style={{ color: 'var(--trust)', fontSize: 12 }}>
+                      <Check size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
+                      {it.right}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Concise 3-Question FAQ */}
+        <section className="home-sec" id="faq" style={{ borderBottom: 0 }}>
+          <h2 className="home-sec-title" style={{ marginBottom: 16 }}>
+            常见问题
+          </h2>
+          {FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q} className="home-faq-item">
+                <button
+                  type="button"
+                  className="home-faq-trigger"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    size={16}
+                    color="var(--accent)"
+                    style={{
+                      transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 180ms var(--ease)',
+                      flexShrink: 0,
+                    }}
+                  />
+                </button>
+                {isOpen && <div className="home-faq-body">{item.a}</div>}
+              </div>
+            );
+          })}
+        </section>
+
+        {/* 5. Single-Line Minimal Footer */}
+        <footer className="home-footer">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <BrandIcon size={18} />
+            <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>data-mask</span>
+            <span>· 纯本地零上传职场文档脱敏工作台</span>
+          </div>
+          <div style={{ display: 'flex', gap: 18 }}>
+            <button type="button" className="btn btn-subtle btn-sm" onClick={onEnterWorkbench}>
+              打开工作台
+            </button>
+            <button type="button" className="btn btn-subtle btn-sm" onClick={onLaunchDemo}>
+              虚构样例演示
+            </button>
+          </div>
+        </footer>
+      </main>
+    </div>
+  );
+}

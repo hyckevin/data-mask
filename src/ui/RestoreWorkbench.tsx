@@ -239,10 +239,11 @@ export function RestoreWorkbench({
             )}
           </div>
 
-          <div className="toolbar-group" style={{ fontSize: 12, color: 'var(--text-2)' }}>
+          <div className="toolbar-group" style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
             <label className="switch-label">
               <input
                 type="checkbox"
+                className="toggle-switch"
                 checked={includeFuzzyOnFile}
                 onChange={(e) => setIncludeFuzzyOnFile(e.target.checked)}
               />
@@ -252,6 +253,7 @@ export function RestoreWorkbench({
               <label className="switch-label">
                 <input
                   type="checkbox"
+                  className="toggle-switch"
                   checked={unscaleExcelNums}
                   onChange={(e) => setUnscaleExcelNums(e.target.checked)}
                 />

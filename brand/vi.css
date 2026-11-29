@@ -7,49 +7,49 @@
 
 :root {
   /* ---------------- 1. 原始层（Primitive，禁止业务页面直接消费） ---------------- */
-  /* @token color | 原始极深凹槽钛灰 | 派生凹槽底色与遮罩基色 | 业务组件直接写死原始变量 */
-  --p-titanium-950: #0F1012;
+  /* @token color | 原始深凹槽钛灰 | 派生凹槽底色与遮罩基色 | 业务组件直接写死原始变量 */
+  --p-titanium-950: #17191D;
   /* @token color | 原始主暗室钛灰 | 派生页面主底色与主按钮深字 | 业务组件直接写死原始变量 */
-  --p-titanium-900: #131416;
+  --p-titanium-900: #1D2025;
   /* @token color | 原始沉降面板灰 | 派生工作台右栏次级底色 | 业务组件直接写死原始变量 */
-  --p-titanium-850: #17191C;
-  /* @token color | 原始一阶机械面板灰 | 派生浮起卡片与工作区表面 | 业务组件直接写死原始变量 */
-  --p-titanium-800: #1B1D20;
+  --p-titanium-850: #202329;
+  /* @token color | 原始一阶阅读面板灰 | 派生浮起卡片与长文审校工作区表面 | 业务组件直接写死原始变量 */
+  --p-titanium-800: #25282F;
   /* @token color | 原始二阶工具栏灰 | 派生表头、工具条与选中分段底色 | 业务组件直接写死原始变量 */
-  --p-titanium-750: #23262A;
+  --p-titanium-750: #2E323A;
   /* @token color | 原始悬停金属灰 | 派生次级按钮与行悬停高亮 | 业务组件直接写死原始变量 */
-  --p-titanium-700: #2A2E33;
+  --p-titanium-700: #363B44;
   /* @token color | 原始柔和分隔线 | 派生卡片内弱分割线 | 业务组件直接写死原始变量 */
-  --p-titanium-650: #22252A;
+  --p-titanium-650: #2F333C;
   /* @token color | 原始结构描边灰 | 派生面板外框与结构分隔线 | 业务组件直接写死原始变量 */
-  --p-titanium-600: #2D3137;
+  --p-titanium-600: #3C424D;
   /* @token color | 原始加重描边灰 | 派生悬停边框与强调框线 | 业务组件直接写死原始变量 */
-  --p-titanium-500: #3E444D;
+  --p-titanium-500: #4E5563;
   /* @token color | 原始控件边界灰 | 派生满足 WCAG 3:1 的表单控件边框 | 作为正文文字色 */
-  --p-titanium-450: #686F7A;
-  /* @token color | 原始极弱金属灰 | 派生装饰序号与禁用态弱字 | 可读正文与表单说明文字 */
-  --p-titanium-400: #5E646E;
+  --p-titanium-450: #767E8C;
+  /* @token color | 原始弱金属灰 | 派生装饰序号与禁用态弱字 | 可读正文与表单说明文字 */
+  --p-titanium-400: #7A818E;
   /* @token color | 原始冷钛次要文字灰 | 派生次要说明与表头文字 | 作为大面积背景铺色 */
-  --p-titanium-300: #9298A1;
+  --p-titanium-300: #A8B0BC;
   /* @token color | 原始铝银主按钮底色 | 派生高对比主操作按钮表面 | 大面积页面背景 */
   --p-silver-200: #ECEEF1;
-  /* @token color | 原始钛白正文色 | 派生高对比正文与标题文字 | 按钮浅色底面上的文字 */
-  --p-silver-100: #F2F3F5;
+  /* @token color | 原始柔和钛白正文色 | 派生低眩光长文正文与标题文字 | 按钮浅色底面上的文字 */
+  --p-silver-100: #EAECEF;
   /* @token color | 原始纯白高亮 | 派生铝银主按钮悬停态 | 页面大面积背景 */
   --p-white: #FFFFFF;
 
   /* @token color | 原始阳极氧化信号橙 | 派生唯一品牌强调色与机构实体色 | 超过单屏 8% 面积铺色 */
-  --p-amber-500: #D97736;
+  --p-amber-500: #E08242;
   /* @token color | 原始深信号橙 | 派生信号橙按下态与浅底图标强调色 | 暗底小号正文文字 */
-  --p-amber-600: #BD6226;
+  --p-amber-600: #C5692D;
   /* @token color | 原始氧化矿石青绿 | 派生离线安全绿点与金额实体色 | 危险或报错反馈 */
-  --p-mineral-green: #58A482;
+  --p-mineral-green: #66B892;
   /* @token color | 原始雾钢蓝 | 派生人名实体高亮与信息提示色 | 替代主品牌信号橙 */
-  --p-mineral-blue: #7DA1C4;
+  --p-mineral-blue: #89AFD4;
   /* @token color | 原始低饱和紫灰 | 派生项目/产品实体高亮色 | 常规操作按钮底色 */
-  --p-mineral-violet: #A394C7;
+  --p-mineral-violet: #B4A3DB;
   /* @token color | 原始矿砂砖红 | 派生联系方式实体色与危险语义色 | 正向成功或中性装饰 */
-  --p-mineral-rose: #C98282;
+  --p-mineral-rose: #DA8E8E;
 
   /* ---------------- 2. 核心 12 槽位（token-schema.md 必填） ---------------- */
   /* @token color | 页面主底色（暗室钛灰） | 全站画布与基础背景 | 作为浮起模态框与主按钮底色 */

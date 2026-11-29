@@ -1,9 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import {
+  Archive,
+  BookmarkPlus,
   Check,
   Copy,
   Cpu,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   GitMerge,
@@ -11,6 +16,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
@@ -31,17 +37,21 @@ import type {
   ParsedDocument,
   ProjectWorkspace,
 } from '../core/types';
+import { CustomSelect } from './CustomSelect';
 
 interface MaskWorkbenchProps {
   project: ProjectWorkspace;
-  doc: ParsedDocument | null;
+  docs: ParsedDocument[];
+  activeDocId: string | null;
   aiState: AiEngineState;
   onUpdateProject: (next: ProjectWorkspace) => void;
-  onLoadDocument: (doc: ParsedDocument) => void;
+  onSelectDoc: (docId: string) => void;
+  onAddDocuments: (docs: ParsedDocument[]) => void;
+  onRemoveDocument: (docId: string) => void;
   onChangeText: (text: string) => void;
-  onClearDocument: () => void;
   onLoadDemo: () => void;
   onAddManualEntity: (term: string, category: EntityCategory) => void;
+  onPromoteToGlossary: (entity: EntityEntry) => void;
   onRunAiScan: () => void;
   onOpenAiPanel: () => void;
 }
@@ -61,14 +71,17 @@ function downloadBlob(blob: Blob, fileName: string) {
 
 export function MaskWorkbench({
   project,
-  doc,
+  docs,
+  activeDocId,
   aiState,
   onUpdateProject,
-  onLoadDocument,
+  onSelectDoc,
+  onAddDocuments,
+  onRemoveDocument,
   onChangeText,
-  onClearDocument,
   onLoadDemo,
   onAddManualEntity,
+  onPromoteToGlossary,
   onRunAiScan,
   onOpenAiPanel,
 }: MaskWorkbenchProps) {
@@ -86,6 +99,10 @@ export function MaskWorkbench({
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const doc = useMemo(
+    () => docs.find((d) => d.id === activeDocId) || docs[0] || null,
+    [docs, activeDocId]
+  );
   const text = doc?.plainText ?? '';
 
   const spans = useMemo(
@@ -120,15 +137,32 @@ export function MaskWorkbench({
     setFeedback({ kind, text: msg });
   };
 
-  const handleImportFile = async (file: File) => {
-    try {
-      const parsed = await importLocalFile(file);
-      onLoadDocument(parsed);
+  const handleImportFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    const parsedDocs: ParsedDocument[] = [];
+    const errors: string[] = [];
+
+    for (const file of files) {
+      try {
+        parsedDocs.push(await importLocalFile(file));
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : `${file.name} 解析失败`);
+      }
+    }
+
+    if (parsedDocs.length > 0) {
+      onAddDocuments(parsedDocs);
       setActiveSheetIdx(0);
-      setViewMode(parsed.kind === 'xlsx' ? 'table' : 'review');
-      showNotice('ok', `已本地解析「${parsed.fileName}」（0 KB 上传）`);
-    } catch (err) {
-      showNotice('err', err instanceof Error ? err.message : '文件解析失败');
+      setViewMode(parsedDocs[0].kind === 'xlsx' ? 'table' : 'review');
+      showNotice(
+        errors.length ? 'warn' : 'ok',
+        `已本地载入 ${parsedDocs.length} 份文档至当前项目队列（共用本项目字典 · 0 KB 上传）${
+          errors.length ? `；另有 ${errors.length} 份跳过` : ''
+        }`
+      );
+    } else if (errors.length > 0) {
+      showNotice('err', errors[0]);
     }
   };
 
@@ -208,7 +242,7 @@ export function MaskWorkbench({
           project.moneyScale
         );
         downloadBlob(blob, `${baseName}_已脱敏.docx`);
-        showNotice('ok', `已导出保排版 Word（替换 ${replacedCount} 处，原字体表格完整保留）`);
+        showNotice('ok', `已导出保排版 Word（替换 ${replacedCount} 处，字体与表格完整保留）`);
         return;
       }
 
@@ -222,7 +256,7 @@ export function MaskWorkbench({
         downloadBlob(blob, `${baseName}_已脱敏.xlsx`);
         showNotice(
           'ok',
-          `已导出保排版 Excel（文本替换 ${replacedCount} 处，缩放数值 ${scaledCells} 格，公式已标记自动重算）`
+          `已导出保排版 Excel（文本替换 ${replacedCount} 处，缩放数值 ${scaledCells} 格，公式已标记重算）`
         );
         return;
       }
@@ -232,6 +266,46 @@ export function MaskWorkbench({
       showNotice('ok', '已导出结构化脱敏 Markdown 文件');
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '导出失败');
+    }
+  };
+
+  /** Batch export all documents in the project queue as one ZIP using the shared dictionary */
+  const handleBatchExportZip = async () => {
+    if (docs.length < 2) return;
+    try {
+      const zip = new JSZip();
+      for (const item of docs) {
+        const base = item.fileName.replace(/\.[^.]+$/, '');
+        if (item.kind === 'docx' && item.rawBuffer) {
+          const { buffer } = await maskDocxBuffer(
+            item.rawBuffer,
+            project.entities,
+            project.moneyScale
+          );
+          zip.file(`${base}_已脱敏.docx`, buffer);
+        } else if (item.kind === 'xlsx' && item.rawBuffer) {
+          const { buffer } = await maskXlsxBuffer(
+            item.rawBuffer,
+            project.entities,
+            project.moneyScale,
+            scaleExcelNums
+          );
+          zip.file(`${base}_已脱敏.xlsx`, buffer);
+        } else {
+          const { maskedText: outMd } = maskText(
+            item.plainText,
+            project.entities,
+            project.moneyScale,
+            { includeHeader: project.antiDriftHeader }
+          );
+          zip.file(`${base}_已脱敏.md`, outMd);
+        }
+      }
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(zipBlob, `${project.name}_批量脱敏_${docs.length}份.zip`);
+      showNotice('ok', `已按同一套项目字典批量打包导出 ${docs.length} 份脱敏文档`);
+    } catch (err) {
+      showNotice('err', err instanceof Error ? err.message : '批量打包失败');
     }
   };
 
@@ -249,7 +323,7 @@ export function MaskWorkbench({
         <span
           key={`s_${sp.start}_${sp.end}`}
           className={`ent-mark ent-${sp.category} ${isLinked ? 'linked' : ''}`}
-          title={`点击取消脱敏此项 · 原词「${sp.text}」→ ${sp.replacement}`}
+          title={`点击暂停脱敏此项 · 原词「${sp.text}」→ ${sp.replacement}`}
           onMouseEnter={() => setHoveredEntityId(sp.entityId)}
           onMouseLeave={() => setHoveredEntityId(null)}
           onClick={() => toggleEntityEnabled(sp.entityId)}
@@ -268,9 +342,17 @@ export function MaskWorkbench({
   };
 
   const isAiBusy =
+    aiState.status === 'probing' ||
     aiState.status === 'downloading' ||
     aiState.status === 'loading' ||
+    aiState.status === 'verifying' ||
     aiState.status === 'running';
+
+  const catSelectOptions = CATEGORIES.map((c) => ({
+    value: c,
+    label: CATEGORY_META[c].shortLabel,
+    colorDot: CATEGORY_META[c].colorVar,
+  }));
 
   return (
     <div className={`deck-chassis ${hoveredEntityId ? 'layer-active' : ''}`}>
@@ -282,11 +364,11 @@ export function MaskWorkbench({
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               accept={ACCEPTED_FILE_EXTENSIONS.join(',')}
               style={{ display: 'none' }}
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleImportFile(file);
+                if (e.target.files) handleImportFiles(e.target.files);
                 e.target.value = '';
               }}
             />
@@ -295,23 +377,18 @@ export function MaskWorkbench({
               className="btn btn-primary btn-sm"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={13} />
-              导入文档
+              <Upload size={14} />
+              导入文档（可多选）
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onLoadDemo}>
-              <Sparkles size={13} />
+              <Sparkles size={14} />
               载入虚构样例
             </button>
-            {doc && (
-              <>
-                <span className="file-tag">
-                  <span className="file-kind-dot">{doc.kind}</span>
-                  {doc.fileName}
-                </span>
-                <button type="button" className="btn btn-subtle btn-sm" onClick={onClearDocument}>
-                  清空
-                </button>
-              </>
+            {docs.length >= 2 && (
+              <button type="button" className="btn btn-accent btn-sm" onClick={handleBatchExportZip}>
+                <Archive size={14} />
+                批量打包脱敏（{docs.length} 份）
+              </button>
             )}
           </div>
 
@@ -321,28 +398,61 @@ export function MaskWorkbench({
               className="btn btn-ghost btn-sm"
               disabled={!text.trim() || isAiBusy}
               onClick={onRunAiScan}
-              title="在浏览器本地运行中文 ONNX 模型，补抓规则漏掉的公司名与人名"
+              title="在浏览器本地运行中文 AI 模型，自动补抓规则漏掉的公司与人名"
             >
-              <Cpu size={13} color={aiState.status === 'ready' ? 'var(--trust)' : 'var(--accent)'} />
+              <Cpu size={14} color={aiState.verified ? 'var(--trust)' : 'var(--accent)'} />
               {isAiBusy
                 ? `本地 AI ${aiState.progress}%`
-                : aiState.status === 'ready'
+                : aiState.verified
                 ? '本地 AI 深度扫描'
-                : '启用本地中文 AI 扫描'}
+                : '开启本地中文 AI 扫描'}
             </button>
-            <button
-              type="button"
-              className="btn btn-subtle btn-sm"
-              onClick={onOpenAiPanel}
-            >
-              模型配置
+            <button type="button" className="btn btn-subtle btn-sm" onClick={onOpenAiPanel}>
+              AI 状态
             </button>
           </div>
         </div>
 
+        {/* Multi-Document Project Queue Strip */}
+        {docs.length > 0 && (
+          <div className="doc-queue-strip" aria-label="本项目系列文档队列">
+            <span className="doc-queue-label">系列文档队列（共用字典）：</span>
+            {docs.map((item) => {
+              const active = item.id === doc?.id;
+              return (
+                <div
+                  key={item.id}
+                  className={`doc-queue-pill ${active ? 'active' : ''}`}
+                >
+                  <button
+                    type="button"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => {
+                      onSelectDoc(item.id);
+                      setActiveSheetIdx(0);
+                      setViewMode(item.kind === 'xlsx' ? 'table' : 'review');
+                    }}
+                  >
+                    <span className="doc-queue-kind">{item.kind}</span>
+                    <span>{item.fileName}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-queue-close"
+                    aria-label={`移出 ${item.fileName}`}
+                    onClick={() => onRemoveDocument(item.id)}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Dual Pane */}
         <div className="dual-grid">
-          {/* Left Pane: Original / Review / Table / Masked Preview */}
+          {/* Left Pane */}
           <div className="pane-left">
             <div className="pane-head">
               <div className="pane-title">
@@ -380,7 +490,7 @@ export function MaskWorkbench({
                     className={`sub-tab ${viewMode === 'table' ? 'active' : ''}`}
                     onClick={() => setViewMode('table')}
                   >
-                    <FileSpreadsheet size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                    <FileSpreadsheet size={13} />
                     表格视图
                   </button>
                 )}
@@ -406,17 +516,16 @@ export function MaskWorkbench({
               onDrop={(e) => {
                 e.preventDefault();
                 setIsDragging(false);
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleImportFile(file);
+                if (e.dataTransfer.files?.length) handleImportFiles(e.dataTransfer.files);
               }}
               onMouseUp={viewMode === 'review' ? handleSelection : undefined}
             >
               {!text && viewMode !== 'edit' ? (
                 <div className="empty-dropzone">
-                  <FileText size={28} color="var(--text-3)" />
-                  <h2 className="empty-title">拖入文档，或直接粘贴职场文本</h2>
+                  <FileText size={30} color="var(--text-3)" />
+                  <h2 className="empty-title">拖入单份或整批系列文档，或直接粘贴文本</h2>
                   <p className="empty-sub">
-                    支持 Word（.docx）、Excel（.xlsx）、文字版 PDF（.pdf）、Markdown 与 TXT。全部解析与脱敏在本地内存完成。
+                    支持 Word（.docx）、Excel（.xlsx）、文字版 PDF（.pdf）、Markdown 与 TXT。同项目多文档自动共用映射代号，0 KB 上传。
                   </p>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
                     <button
@@ -497,18 +606,17 @@ export function MaskWorkbench({
                 </pre>
               ) : (
                 <>
-                  <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 12 }}>
-                    提示：点击任意高亮词可取消脱敏；鼠标划选任意未标文字即可手动补标。
+                  <div style={{ fontSize: 12.5, color: 'var(--text-3)', marginBottom: 14 }}>
+                    提示：点击任意高亮词可暂停脱敏；鼠标划选任意未标文字即可手动补标。
                   </div>
                   <div className="doc-prose">{renderHighlightedText()}</div>
                 </>
               )}
 
-              {/* Selection Quick-Tag Floating Bar */}
               {selectedText && viewMode === 'review' && (
                 <div className="sel-bar">
                   <span className="sel-bar-term">补标：「{selectedText}」</span>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {CATEGORIES.map((cat) => (
                       <button
                         key={cat}
@@ -542,8 +650,8 @@ export function MaskWorkbench({
               </div>
               <input
                 type="search"
-                className="input-field"
-                style={{ width: 140, padding: '4px 8px', fontSize: 12 }}
+                className="input-field input-sm"
+                style={{ width: 150 }}
                 placeholder="筛选实体…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -568,12 +676,10 @@ export function MaskWorkbench({
                 >
                   <span
                     style={{
-                      display: 'inline-block',
                       width: 6,
                       height: 6,
                       borderRadius: '50%',
                       background: CATEGORY_META[cat].colorVar,
-                      marginRight: 5,
                     }}
                   />
                   {CATEGORY_META[cat].shortLabel}
@@ -581,13 +687,12 @@ export function MaskWorkbench({
               ))}
             </div>
 
-            {/* Merge Bar when 2+ entities checked */}
             {selectedForMerge.length >= 2 && (
               <div className="merge-bar">
-                <span>已勾选 {selectedForMerge.length} 项，可合并为同一影子代号（别名归一）</span>
+                <span>已勾选 {selectedForMerge.length} 项，可合并为同一影子代号</span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="btn btn-accent btn-sm" onClick={executeMerge}>
-                    <GitMerge size={12} />
+                    <GitMerge size={13} />
                     合并别名
                   </button>
                   <button
@@ -604,7 +709,7 @@ export function MaskWorkbench({
             {/* Entity List */}
             <div className="entity-list">
               {filteredEntities.length === 0 ? (
-                <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-3)', fontSize: 12.5 }}>
+                <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>
                   当前暂无命中实体。导入文档、载入样例或在下方手动添加敏感词。
                 </div>
               ) : (
@@ -627,10 +732,11 @@ export function MaskWorkbench({
                       onMouseEnter={() => setHoveredEntityId(ent.id)}
                       onMouseLeave={() => setHoveredEntityId(null)}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 2 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 2 }}>
                         <input
                           type="checkbox"
                           title="勾选多项以合并别名"
+                          aria-label={`选择 ${ent.canonical} 用于别名合并`}
                           checked={selectedForMerge.includes(ent.id)}
                           onChange={() => toggleMergeSelect(ent.id)}
                         />
@@ -648,8 +754,8 @@ export function MaskWorkbench({
                                 fontSize: 12,
                                 color: 'var(--ent-money)',
                                 background: 'var(--ent-money-bg)',
-                                padding: '1px 6px',
-                                borderRadius: 3,
+                                padding: '2px 7px',
+                                borderRadius: 4,
                               }}
                               title={`按 ×${project.moneyScale.factor} 等比缩放`}
                             >
@@ -672,6 +778,8 @@ export function MaskWorkbench({
                               ? '规则'
                               : ent.source === 'ai'
                               ? '本地 AI'
+                              : ent.source === 'glossary'
+                              ? '常用词库'
                               : ent.source === 'manual'
                               ? '手动'
                               : '语义'}
@@ -688,19 +796,33 @@ export function MaskWorkbench({
                       <div className="entity-actions">
                         <button
                           type="button"
-                          className="btn btn-subtle btn-sm"
-                          title={ent.enabled ? '暂停脱敏此项' : '恢复脱敏此项'}
-                          onClick={() => toggleEntityEnabled(ent.id)}
+                          className="icon-btn"
+                          title="沉淀到全局常用词库（跨项目复用别名）"
+                          aria-label={`将 ${ent.canonical} 沉淀到常用词库`}
+                          onClick={() => {
+                            onPromoteToGlossary(ent);
+                            showNotice('ok', `已将「${ent.canonical}」沉淀到全局常用词库`);
+                          }}
                         >
-                          {ent.enabled ? '启' : '停'}
+                          <BookmarkPlus size={14} />
                         </button>
                         <button
                           type="button"
-                          className="btn btn-subtle btn-sm"
-                          title="从项目字典删除"
+                          className={`icon-btn ${ent.enabled ? 'active' : 'muted'}`}
+                          title={ent.enabled ? '已启用脱敏（点击暂停）' : '已暂停脱敏（点击恢复）'}
+                          aria-label={ent.enabled ? `暂停脱敏 ${ent.canonical}` : `恢复脱敏 ${ent.canonical}`}
+                          onClick={() => toggleEntityEnabled(ent.id)}
+                        >
+                          {ent.enabled ? <Eye size={14} /> : <EyeOff size={14} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          title="从当前项目删除"
+                          aria-label={`删除 ${ent.canonical}`}
                           onClick={() => removeEntity(ent.id)}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
@@ -709,7 +831,7 @@ export function MaskWorkbench({
               )}
             </div>
 
-            {/* Quick Manual Add */}
+            {/* Quick Manual Add with Custom Select */}
             <form
               className="manual-add-bar"
               onSubmit={(e) => {
@@ -722,26 +844,23 @@ export function MaskWorkbench({
             >
               <input
                 type="text"
-                className="input-field"
+                className="input-field input-sm"
                 style={{ flex: 1, minWidth: 0 }}
-                placeholder="手动添加敏感词（如内部代号）…"
+                placeholder="手动添加敏感词…"
                 value={manualTerm}
                 onChange={(e) => setManualTerm(e.target.value)}
               />
-              <select
-                className="input-field"
-                style={{ width: 76 }}
+              <CustomSelect
+                size="sm"
+                minWidth={92}
+                maxWidth={110}
+                ariaLabel="选择实体分类"
                 value={manualCat}
-                onChange={(e) => setManualCat(e.target.value as EntityCategory)}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_META[c].shortLabel}
-                  </option>
-                ))}
-              </select>
+                options={catSelectOptions}
+                onChange={(v) => setManualCat(v as EntityCategory)}
+              />
               <button type="submit" className="btn btn-ghost btn-sm">
-                <Plus size={13} />
+                <Plus size={14} />
                 添加
               </button>
             </form>
@@ -752,6 +871,7 @@ export function MaskWorkbench({
                 <label className="switch-label">
                   <input
                     type="checkbox"
+                    className="toggle-switch"
                     checked={project.moneyScale.enabled}
                     onChange={(e) =>
                       onUpdateProject({
@@ -764,7 +884,7 @@ export function MaskWorkbench({
                 </label>
                 {project.moneyScale.enabled && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 12, color: 'var(--text-3)' }}>系数 ×</span>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-3)' }}>系数 ×</span>
                     <input
                       type="number"
                       step="0.05"
@@ -790,6 +910,7 @@ export function MaskWorkbench({
                 <label className="switch-label">
                   <input
                     type="checkbox"
+                    className="toggle-switch"
                     checked={project.antiDriftHeader}
                     onChange={(e) =>
                       onUpdateProject({ ...project, antiDriftHeader: e.target.checked })
@@ -804,10 +925,11 @@ export function MaskWorkbench({
                   <label className="switch-label">
                     <input
                       type="checkbox"
+                      className="toggle-switch"
                       checked={scaleExcelNums}
                       onChange={(e) => setScaleExcelNums(e.target.checked)}
                     />
-                    <span>同步缩放 Excel 数值列（跳过表头年份/序号，保留公式）</span>
+                    <span>同步缩放 Excel 数值列（跳过表头年份/序号，保公式）</span>
                   </label>
                 </div>
               )}
@@ -839,7 +961,7 @@ export function MaskWorkbench({
 
               {feedback && (
                 <div className={`inline-feedback ${feedback.kind === 'ok' ? '' : feedback.kind}`}>
-                  {feedback.kind === 'ok' && <Check size={13} />}
+                  {feedback.kind === 'ok' && <Check size={14} />}
                   <span>{feedback.text}</span>
                 </div>
               )}

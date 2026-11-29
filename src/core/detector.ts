@@ -376,7 +376,8 @@ export function detectLayer1(
  * Priority: higher source priority (manual > rule > ai > heuristic), then longer span, then earlier start.
  */
 const SOURCE_RANK: Record<RawDetection['source'], number> = {
-  manual: 4,
+  manual: 5,
+  glossary: 4,
   rule: 3,
   ai: 2,
   heuristic: 1,
