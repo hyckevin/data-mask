@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.5.1",
+    "@mlc-ai/web-llm": "^0.2.89",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
     "pdfjs-dist": "^5.2.133",

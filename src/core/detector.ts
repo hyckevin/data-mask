@@ -547,16 +547,21 @@ export function detectLayer1(
     });
   }
 
-  // Surname + workplace honorific
+  // Surname + workplace honorific (allow trailing Chinese verbs/adverbs like "陈总已原则同意")
   const titleRe =
-    /(?<![\u4e00-\u9fa5])([\u4e00-\u9fa5]{1,3})(?:总|经理|总监|主任|律师|博士|顾问|董事长|副总裁|合伙人)(?![\u4e00-\u9fa5])/g;
+    /(?<![\u4e00-\u9fa5])([\u4e00-\u9fa5]{1,2})(总|经理|总监|主任|律师|博士|顾问|董事长|副总裁|合伙人)(?=$|[^\u4e00-\u9fa5]|(?:已|将|会|在|向|对|与|和|说|表示|确认|同意|提出|要求|负责|强调|指出|安排|通知|回复|反馈|决定|审核|签字|审批|出席|主持|参加|原则|亲自|牵头|也|都|就|还|曾|刚|正|暂|的))/g;
   let tm: RegExpExecArray | null;
   while ((tm = titleRe.exec(text)) !== null) {
     const full = tm[0];
     const namePart = tm[1];
-    if (!namePart || namePart.length > 3) continue;
+    const titlePart = tm[2];
+    if (!namePart || namePart.length > 2) continue;
     if (!COMMON_SURNAMES.includes(namePart[0])) continue;
-    if (/^(副|高|主|客|项|产|运|财|法|人|市|销|研|技|执|董|总|本|贵|我|该|普通|有限|事务|执行|唯一|各|全|新|原)/.test(namePart)) {
+    if (/^(副|高|主|客|项|产|运|财|法|人|市|销|研|技|执|董|总|本|贵|我|该|普通|有限|事务|执行|唯一|各|全|新|原|分|大|小|老|前|现)/.test(namePart)) {
+      continue;
+    }
+    const afterFull = text.slice(tm.index + full.length, tm.index + full.length + 2);
+    if (titlePart === '总' && /^(?:经理|裁|监|部|计|结|体|价|额|数|和|投资|资产|金额|成本|营收|收益)/.test(afterFull)) {
       continue;
     }
     raw.push({
@@ -569,19 +574,19 @@ export function detectLayer1(
     });
   }
 
-  // 4d. Chinese Street Addresses (strip leading "住所地 / 办公地址" label cleanly!)
+  // 4d. Chinese Street Addresses (strip leading "住所地 / 办公地址" label cleanly, allow spaces around house numbers)
   const addrRe =
-    /(?:(?:住所地|注册地址|办公地址|联系地址|通信地址|通讯地址|送达地址|住址|地址)[：:为是\s]*)?[\u4e00-\u9fa5]{2,6}(?:省|市|自治区)[\u4e00-\u9fa5]{2,8}(?:市|区|县|新区)[\u4e00-\u9fa5A-Za-z0-9]{2,22}(?:路|街|大道|巷|弄|号|栋|座|大厦|广场|园区|花园|小区|楼|室)[\u4e00-\u9fa5A-Za-z0-9-]{0,18}/g;
+    /(?:(?:住所地|注册地址|办公地址|联系地址|通信地址|通讯地址|送达地址|住址|地址)[：:为是\s]*)?[\u4e00-\u9fa5]{2,6}(?:省|市|自治区)[\u4e00-\u9fa5]{2,8}(?:市|区|县|新区)[\u4e00-\u9fa5A-Za-z0-9]{2,22}(?:路|街|大道|巷|弄|号|栋|座|大厦|广场|园区|花园|小区|楼|室)(?:[ \t]?[\u4e00-\u9fa5A-Za-z0-9-]{1,12}[ \t]?(?:号|栋|座|单元|层|楼|室|幢|弄|区))*/g;
   let adm: RegExpExecArray | null;
   while ((adm = addrRe.exec(text)) !== null) {
     const full = adm[0];
     const lead = full.match(ADDRESS_LEAD_RE);
     const leadLen = lead ? lead[0].length : 0;
-    const clean = full.slice(leadLen);
+    const clean = full.slice(leadLen).trim();
     if (clean.length < 8) continue;
     raw.push({
       start: adm.index + leadLen,
-      end: adm.index + full.length,
+      end: adm.index + leadLen + clean.length,
       text: clean,
       category: 'contact',
       source: 'rule',
@@ -653,4 +658,204 @@ export function findExactOccurrences(text: string, term: string): Array<{ start:
     hits.push({ start: m.index, end: m.index + clean.length });
   }
   return hits;
+}
+
+const AI_NOISE_BLACKLIST = new Set([
+  '数据中',
+  '数据中心',
+  '财务顾问',
+  '联合财务顾问',
+  '投委',
+  '投委会',
+  '闭门会',
+  '会议纪要',
+  '项目信息',
+  '竞争格局',
+  '估值模型',
+  '报价方案',
+  '合作模式',
+  '业务骨干',
+  '前业务骨干',
+  '普通合伙人',
+  '有限合伙人',
+  '执行事务合伙人',
+  '合伙企业',
+  '有限合伙企业',
+  '合伙人',
+  '协议',
+  '本协议',
+  '本合同',
+  '甲方',
+  '乙方',
+  '丙方',
+  '丁方',
+  '公司',
+  '有限公司',
+  '有限责任公司',
+  '团队',
+  '项目',
+  '客户',
+  '教授',
+  '先生',
+  '女士',
+  '博士',
+  '经理',
+  '总监',
+  '董事长',
+  '负责人',
+  '联系人',
+  '中国',
+  '国内',
+  '海外',
+  '东南亚',
+  '亚洲',
+  '欧洲',
+  '北美',
+  '北京',
+  '上海',
+  '深圳',
+  '广州',
+  '杭州',
+  '香港',
+  '新加坡',
+]);
+
+const ORG_TRAIL_NOISE_RE = /(?:团队|部门|人员|方面|这边|那边|内部|成员|代表|方)$/;
+const PERSON_TRAIL_NOISE_RE = /(?<=[\u4e00-\u9fa5]{2})(?:已|将|会|在|向|对|与|和|说|表示|确认|同意|提出|负责|也|都|就|还|曾|刚|的)$/;
+
+/**
+ * Shared post-processing guardrail for both Fast Chinese NER and Deep Local Qwen LLM outputs.
+ * Trims boundary noise, allows 2-char Chinese org short names (e.g. 高盛/腾讯/微软), and rejects boilerplate.
+ */
+export function cleanAiEntity(rawText: string, category: EntityCategory): string | null {
+  let text = rawText.trim().replace(/^[「『“"'《（(\s]+|[」』”"'》）)\s，。；：、,.!?]+$/g, '');
+  if (!text || text.length < 2 || text.length > 42) return null;
+  if (text.includes('【') || text.includes('】') || /[\r\n]/.test(text)) return null;
+  if (/^\d[\d,.\s%-]*$/.test(text)) return null;
+
+  if (category === 'org') {
+    const { trimmed } = cleanOrgCandidate(text);
+    text = trimmed.replace(ORG_TRAIL_NOISE_RE, '').trim();
+    if (text.length < 2) return null;
+    if (ORG_GENERIC_BLACKLIST.has(text) || ORG_BOILERPLATE_RE.test(text)) return null;
+    if (/(?:有限|普通|特殊普通)合伙企业$/.test(text)) return null;
+  } else if (category === 'person') {
+    text = text.replace(PERSON_TRAIL_NOISE_RE, '').trim();
+    if (text.length < 2) return null;
+    if (PERSON_NON_NAMES.has(text)) return null;
+  } else if (category === 'contact') {
+    if (text.length <= 2 && !/[@\d]/.test(text)) return null;
+  }
+
+  if (AI_NOISE_BLACKLIST.has(text)) return null;
+  return text;
+}
+
+function extractStringsFromUnknown(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item === 'string') {
+      out.push(item);
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      for (const k of ['text', 'name', 'value', 'entity', 'word']) {
+        if (typeof obj[k] === 'string') {
+          out.push(obj[k] as string);
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Parse structured JSON from local Qwen LLM output (tolerant of truncated JSON / nested objects)
+ * and strictly verify every candidate against the exact source chunk text (Zero-Hallucination Guardrail).
+ */
+export function extractValidatedLlmDetections(
+  chunk: string,
+  chunkOffset: number,
+  rawLlmOutput: string
+): RawDetection[] {
+  if (!rawLlmOutput || !chunk) return [];
+
+  const fenceMatch = rawLlmOutput.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidateStr = fenceMatch ? fenceMatch[1] : rawLlmOutput;
+  const firstBrace = candidateStr.indexOf('{');
+  if (firstBrace === -1) return [];
+  const fullFromBrace = candidateStr.slice(firstBrace);
+  const lastBrace = fullFromBrace.lastIndexOf('}');
+  const jsonSlice = lastBrace > 0 ? fullFromBrace.slice(0, lastBrace + 1) : fullFromBrace;
+
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    parsed = JSON.parse(jsonSlice) as Record<string, unknown>;
+  } catch {
+    try {
+      const repaired = jsonSlice.replace(/,\s*([}\]])/g, '$1');
+      parsed = JSON.parse(repaired) as Record<string, unknown>;
+    } catch {
+      // Truncated JSON recovery over the FULL string from first `{`
+      parsed = {};
+      const arrRe = /"([^"]+)"\s*:\s*\[([^\]]*)/g;
+      let am: RegExpExecArray | null;
+      while ((am = arrRe.exec(fullFromBrace)) !== null) {
+        const key = am[1];
+        const body = am[2];
+        const items: string[] = [];
+        const strRe = /"((?:[^"\\]|\\.)+)"/g;
+        let sm: RegExpExecArray | null;
+        while ((sm = strRe.exec(body)) !== null) {
+          const val = sm[1].replace(/\\"/g, '"');
+          if (!['text', 'name', 'value', 'entity', 'word'].includes(val)) {
+            items.push(val);
+          }
+        }
+        if (items.length > 0) parsed[key] = items;
+      }
+    }
+  }
+
+  if (!parsed) return [];
+
+  const keyMap: Array<{ keys: string[]; category: EntityCategory }> = [
+    { keys: ['org', 'orgs', 'companies', 'company', 'organizations', '机构', '公司'], category: 'org' },
+    { keys: ['person', 'persons', 'people', 'names', 'name', '人名'], category: 'person' },
+    { keys: ['proj', 'project', 'projects', 'codenames', '项目', '项目代号'], category: 'proj' },
+    { keys: ['contact', 'contacts', 'address', 'addresses', 'location', '地址', '联系方式'], category: 'contact' },
+  ];
+
+  const detections: RawDetection[] = [];
+  const seen = new Set<string>();
+
+  for (const { keys, category } of keyMap) {
+    for (const k of keys) {
+      const strings = extractStringsFromUnknown(parsed[k]);
+      for (const item of strings) {
+        const cleaned = cleanAiEntity(item, category);
+        if (!cleaned) continue;
+        const dedupKey = `${category}:${cleaned}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+
+        // Zero-hallucination guardrail: candidate MUST exist verbatim in the source chunk
+        const hits = findExactOccurrences(chunk, cleaned);
+        if (hits.length === 0) continue;
+        for (const h of hits) {
+          detections.push({
+            start: chunkOffset + h.start,
+            end: chunkOffset + h.end,
+            text: cleaned,
+            category,
+            source: 'ai',
+            confidence: 0.92,
+          });
+        }
+      }
+    }
+  }
+
+  return resolveOverlaps(detections);
 }

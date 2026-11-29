@@ -7,6 +7,7 @@ dist/
 build/
 .vite/
 public/ort/
+public/mlc/
 
 # Logs & Cache
 *.log

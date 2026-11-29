@@ -1,6 +1,18 @@
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, Cpu, Download, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { AI_MODELS, localAiEngine } from '../core/aiEngine';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Cpu,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
+import { AI_MODELS, getModelOption, localAiEngine } from '../core/aiEngine';
 import type { AiEngineState, AiMirrorMode, AiModelId } from '../core/types';
 
 interface AiModelPanelProps {
@@ -29,8 +41,13 @@ export function AiModelPanel({
     aiState.status === 'verifying' ||
     aiState.status === 'running';
 
+  const currentOpt = getModelOption(aiState.modelId);
+  const deepBlocked = currentOpt.requiresWebGpu && aiState.webgpuAvailable === false;
+
   const handleSelectModel = (modelId: AiModelId) => {
     if (isBusy) return;
+    const opt = getModelOption(modelId);
+    if (opt.requiresWebGpu && aiState.webgpuAvailable === false) return;
     localAiEngine.setConfig(modelId, aiState.mirrorMode);
   };
 
@@ -69,13 +86,81 @@ export function AiModelPanel({
         </div>
 
         <p className="panel-card-desc">
-          自动补抓规则引擎漏掉的冷门公司名与中文人名。首次开启时会自动测速选择最快线路缓存至你的浏览器本地，并做完整性校验；此后拔掉网线也能照常识别，文档永不上传。
+          两级纯本地引擎按需选用：首次启用自动测速选源缓存到浏览器，通过完整性自检后拔掉网线照常运行，文档永不上传。
         </p>
+
+        {/* Two-Tier Engine Selector */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {AI_MODELS.map((m) => {
+            const active = aiState.modelId === m.id;
+            const cachedOk = Boolean(aiState.verifiedModels[m.id]);
+            const unsupported = m.requiresWebGpu && aiState.webgpuAvailable === false;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={`model-option ${active ? 'active' : ''} ${unsupported ? 'disabled' : ''}`}
+                onClick={() => handleSelectModel(m.id)}
+                disabled={isBusy || unsupported}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className={`tier-pill ${m.tier}`}>
+                      {m.tier === 'fast' ? <Zap size={11} /> : <Sparkles size={11} />}
+                      {m.shortBadge}
+                    </span>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>{m.name}</span>
+                  </div>
+                  {cachedOk ? (
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--trust)' }}>
+                      已校验
+                    </span>
+                  ) : (
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+                      {m.sizeLabel.split('·')[0].trim()}
+                    </span>
+                  )}
+                </div>
+
+                <span style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
+                  {m.focus}
+                </span>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, marginTop: 2 }}>
+                  <span style={{ color: 'var(--text-3)' }}>{m.speedLabel}</span>
+                  {m.requiresWebGpu && (
+                    <span
+                      className="mono"
+                      style={{
+                        color:
+                          aiState.webgpuAvailable === true
+                            ? 'var(--trust)'
+                            : aiState.webgpuAvailable === false
+                            ? 'var(--danger)'
+                            : 'var(--text-3)',
+                      }}
+                    >
+                      {aiState.webgpuAvailable === true
+                        ? aiState.webgpuF16
+                          ? '本机已支持 WebGPU (FP16)'
+                          : '本机已支持 WebGPU'
+                        : aiState.webgpuAvailable === false
+                        ? '当前浏览器不支持 WebGPU'
+                        : '检测显卡能力中…'}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
 
         {/* Clean 3-Stage Auto Flow Card */}
         <div className="panel-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 13, fontWeight: 600 }}>本地引擎状态</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
+              当前引擎状态 · {currentOpt.shortBadge}
+            </span>
             <span
               className="mono"
               style={{
@@ -106,6 +191,7 @@ export function AiModelPanel({
             style={{
               fontSize: 12.5,
               color: aiState.status === 'error' ? 'var(--danger)' : 'var(--text-2)',
+              lineHeight: 1.5,
             }}
           >
             {aiState.message}
@@ -136,12 +222,12 @@ export function AiModelPanel({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <CheckCircle2 size={14} color={step2Done ? 'var(--trust)' : 'var(--text-3)'} />
-              <span>2. 持久化缓存至本机浏览器（约 170 MB，仅首次）</span>
+              <span>2. 持久化缓存至本机浏览器（{currentOpt.sizeLabel}）</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
               <ShieldCheck size={14} color={step3Done ? 'var(--trust)' : 'var(--text-3)'} />
               <span>
-                3. 文件完整度校验 + 本地中文推理自检
+                3. 完整性校验 + 本地推理自检
                 {aiState.verifiedAt && (
                   <span className="mono" style={{ marginLeft: 6, color: 'var(--trust)' }}>
                     通过
@@ -152,13 +238,35 @@ export function AiModelPanel({
           </div>
         </div>
 
+        {/* Auto-Scan Preference */}
+        <label
+          className="switch-label"
+          style={{
+            justifyContent: 'space-between',
+            padding: '8px 10px',
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--bg-recess)',
+            border: '1px solid var(--line-soft)',
+          }}
+        >
+          <span style={{ fontSize: 12.5, color: 'var(--text-1)' }}>
+            引擎已就绪时，导入新文档自动后台补扫
+          </span>
+          <input
+            type="checkbox"
+            className="toggle-switch"
+            checked={aiState.autoScanOnImport}
+            onChange={(e) => localAiEngine.setAutoScanOnImport(e.target.checked)}
+          />
+        </label>
+
         {/* One-Click Primary Actions */}
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
             className="btn btn-primary"
             style={{ flex: 1 }}
-            disabled={isBusy}
+            disabled={isBusy || deepBlocked}
             onClick={() => {
               localAiEngine.init().catch(() => {});
             }}
@@ -171,31 +279,42 @@ export function AiModelPanel({
               <Download size={15} />
             )}
             {aiState.verified
-              ? '重新执行完整性自检'
+              ? '重新执行自检'
               : isBusy
-              ? '正在自动准备中…'
+              ? '正在准备中…'
               : aiState.status === 'error'
               ? '重试自动配置'
-              : '一键开启本地中文 AI'}
+              : `一键开启${currentOpt.shortBadge}`}
           </button>
 
-          {onRunScan && (
+          {aiState.status === 'running' ? (
             <button
               type="button"
-              className="btn btn-accent"
-              disabled={isBusy || !canRunScan}
-              onClick={() => {
-                onRunScan();
-                onClose();
-              }}
+              className="btn btn-danger"
+              onClick={() => localAiEngine.cancelScan()}
             >
-              <Cpu size={14} />
-              扫描文档
+              <Square size={13} />
+              停止扫描
             </button>
+          ) : (
+            onRunScan && (
+              <button
+                type="button"
+                className="btn btn-accent"
+                disabled={isBusy || deepBlocked || !canRunScan}
+                onClick={() => {
+                  onRunScan();
+                  onClose();
+                }}
+              >
+                <Cpu size={14} />
+                扫描文档
+              </button>
+            )
           )}
         </div>
 
-        {/* Collapsed Advanced Settings (Zero clutter for normal users!) */}
+        {/* Collapsed Advanced Settings */}
         <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 12 }}>
           <button
             type="button"
@@ -210,34 +329,11 @@ export function AiModelPanel({
                 transition: 'transform 160ms var(--ease)',
               }}
             />
-            <span>高级选项（一般无需修改）</span>
+            <span>高级选项（下载线路与缓存清理）</span>
           </button>
 
           {showAdvanced && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 600 }}>
-                  识别引擎选择
-                </span>
-                {AI_MODELS.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`model-option ${aiState.modelId === m.id ? 'active' : ''}`}
-                    onClick={() => handleSelectModel(m.id)}
-                    disabled={isBusy}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ fontWeight: 600, fontSize: 13 }}>{m.name}</span>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>
-                        {m.sizeLabel}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{m.focus}</span>
-                  </button>
-                ))}
-              </div>
-
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 600 }}>
                   下载线路策略
@@ -280,7 +376,7 @@ export function AiModelPanel({
                   }}
                 >
                   <Trash2 size={13} />
-                  清理本机模型缓存
+                  清理本机全部模型缓存
                 </button>
               </div>
             </div>

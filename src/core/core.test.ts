@@ -1,6 +1,11 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { detectLayer1, isValidChineseIdCard } from './detector';
+import {
+  cleanAiEntity,
+  detectLayer1,
+  extractValidatedLlmDetections,
+  isValidChineseIdCard,
+} from './detector';
 import { maskDocxBuffer, parseDocx, restoreDocxBuffer } from './docxProcessor';
 import {
   maskText,
@@ -336,5 +341,35 @@ describe('data-mask core engine', () => {
     expect(people.map((p) => p.canonical)).toContain('周明远');
     // Address stripped of leading "住所地"
     expect(contacts.map((c) => c.canonical)).toContain('北京市海淀区中关村大街10号A座501室');
+  });
+
+  it('handles spaced Chinese street addresses, honorific+verb names, and AI/LLM guardrails', () => {
+    const sample =
+      '注册地址为上海市浦东新区张江路 668 号 5 栋。本轮拟投资金额 8,500 万元，陈总已原则同意报价方案。';
+    const hits = detectLayer1(sample);
+    const texts = hits.map((h) => h.text);
+    expect(texts).toContain('上海市浦东新区张江路 668 号 5 栋');
+    expect(texts).toContain('陈总');
+
+    // AI post-process guardrail
+    expect(cleanAiEntity('高盛', 'org')).toBe('高盛');
+    expect(cleanAiEntity('摩根士丹利团队', 'org')).toBe('摩根士丹利');
+    expect(cleanAiEntity('陈总已', 'person')).toBe('陈总');
+    expect(cleanAiEntity('数据中', 'org')).toBeNull();
+    expect(cleanAiEntity('普通合伙人', 'org')).toBeNull();
+
+    // LLM zero-hallucination verification guardrail
+    const chunk = '周明轩与红杉资本、高盛讨论了「海鸥计划」，未涉及其他机构。';
+    const llmOut =
+      '```json\n{"org": ["红杉资本", "高盛", "摩根士丹利团队", "编造的假公司"], "person": ["周明轩", "胡编人名"], "proj": ["海鸥计划"]}\n```';
+    const verified = extractValidatedLlmDetections(chunk, 100, llmOut);
+    expect(verified.map((v) => v.text).sort()).toEqual(['周明轩', '海鸥计划', '红杉资本', '高盛']);
+    expect(verified.every((v) => v.source === 'ai')).toBe(true);
+    expect(verified.find((v) => v.text === '周明轩')?.start).toBe(100);
+
+    // Truncated JSON & nested object recovery
+    const truncOut = '{"org": [{"name": "红杉资本"}, "高盛"], "person": ["周明轩"';
+    const truncVerified = extractValidatedLlmDetections(chunk, 0, truncOut);
+    expect(truncVerified.map((v) => v.text).sort()).toEqual(['周明轩', '红杉资本', '高盛']);
   });
 });

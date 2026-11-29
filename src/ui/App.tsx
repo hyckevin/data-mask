@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cpu } from 'lucide-react';
-import { localAiEngine } from '../core/aiEngine';
+import { getModelOption, localAiEngine } from '../core/aiEngine';
 import {
   createDemoWorkspace,
   DEMO_DOCUMENT_FILENAME,
@@ -119,6 +119,9 @@ export function App() {
 
   useEffect(() => localAiEngine.subscribe(setAiState), []);
 
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0],
     [projects, activeProjectId]
@@ -188,6 +191,21 @@ export function App() {
       ...nextProj,
       docHistory: [...newHistory, ...nextProj.docHistory].slice(0, 30),
     });
+
+    // If local AI is already cached & verified and auto-scan is enabled, run background supplement scan
+    const aiSnap = localAiEngine.getState();
+    const isAiBusyNow =
+      aiSnap.status === 'probing' ||
+      aiSnap.status === 'downloading' ||
+      aiSnap.status === 'loading' ||
+      aiSnap.status === 'verifying' ||
+      aiSnap.status === 'running';
+    if (aiSnap.verified && aiSnap.autoScanOnImport && !isAiBusyNow) {
+      const combinedText = newDocs.map((d) => d.plainText).filter(Boolean).join('\n\n');
+      if (combinedText.trim()) {
+        void runAiScanForText(combinedText, nextProj.id, false);
+      }
+    }
   };
 
   const handleRemoveDocument = (docId: string) => {
@@ -273,18 +291,29 @@ export function App() {
     }
   };
 
-  const handleRunAiScan = async () => {
-    const text = activeDoc?.plainText ?? '';
+  const runAiScanForText = async (
+    text: string,
+    targetProjectId: string,
+    openPanelOnError = true
+  ) => {
     if (!text.trim()) return;
     try {
       const aiDets = await localAiEngine.detect(text);
-      const layer1Dets = detectLayer1(text, activeProject.entities, activeProject.customRules);
+      const latestProj = projectsRef.current.find((p) => p.id === targetProjectId);
+      if (!latestProj) return;
+      const layer1Dets = detectLayer1(text, latestProj.entities, latestProj.customRules);
       const combined = resolveOverlaps([...layer1Dets, ...aiDets]);
-      const nextEntities = syncDetectionsToEntities(combined, activeProject.entities);
-      updateActiveProject({ ...activeProject, entities: nextEntities });
+      const nextEntities = syncDetectionsToEntities(combined, latestProj.entities);
+      updateActiveProject({ ...latestProj, entities: nextEntities });
     } catch {
-      setAiPanelOpen(true);
+      if (openPanelOnError) setAiPanelOpen(true);
     }
+  };
+
+  const handleRunAiScan = async () => {
+    const text = activeDoc?.plainText ?? '';
+    if (!text.trim()) return;
+    await runAiScanForText(text, activeProject.id, true);
   };
 
   const handleCreateProject = (name: string) => {
@@ -471,13 +500,13 @@ export function App() {
           >
             <Cpu size={14} color={aiState.verified ? 'var(--trust)' : 'var(--accent)'} />
             <span>
-              {aiState.verified
-                ? '本地 AI · 已校验'
-                : aiState.status === 'probing' ||
-                  aiState.status === 'downloading' ||
-                  aiState.status === 'verifying' ||
-                  aiState.status === 'running'
-                ? `本地 AI ${aiState.progress}%`
+              {aiState.status === 'probing' ||
+              aiState.status === 'downloading' ||
+              aiState.status === 'verifying' ||
+              aiState.status === 'running'
+                ? `${getModelOption(aiState.modelId).shortBadge} ${aiState.progress}%`
+                : aiState.verified
+                ? `本地 AI · ${getModelOption(aiState.modelId).shortBadge}`
                 : '本地中文 AI'}
             </span>
           </button>

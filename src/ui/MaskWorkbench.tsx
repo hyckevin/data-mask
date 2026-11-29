@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { getModelOption, localAiEngine } from '../core/aiEngine';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
 import {
@@ -398,17 +399,26 @@ export function MaskWorkbench({
               className="btn btn-ghost btn-sm"
               disabled={!text.trim() || isAiBusy}
               onClick={onRunAiScan}
-              title="在浏览器本地运行中文 AI 模型，自动补抓规则漏掉的公司与人名"
+              title="在浏览器本地运行中文 AI，补抓规则漏掉的裸人名、无后缀机构简称与复杂语境敏感词"
             >
               <Cpu size={14} color={aiState.verified ? 'var(--trust)' : 'var(--accent)'} />
               {isAiBusy
-                ? `本地 AI ${aiState.progress}%`
+                ? `${getModelOption(aiState.modelId).shortBadge} ${aiState.progress}%`
                 : aiState.verified
-                ? '本地 AI 深度扫描'
-                : '开启本地中文 AI 扫描'}
+                ? `本地 AI 扫描（${getModelOption(aiState.modelId).shortBadge}）`
+                : `开启本地 AI（${getModelOption(aiState.modelId).shortBadge}）`}
             </button>
+            {aiState.status === 'running' && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => localAiEngine.cancelScan()}
+              >
+                停止
+              </button>
+            )}
             <button type="button" className="btn btn-subtle btn-sm" onClick={onOpenAiPanel}>
-              AI 状态
+              切换档位
             </button>
           </div>
         </div>

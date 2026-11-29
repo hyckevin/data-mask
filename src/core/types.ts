@@ -124,24 +124,36 @@ export interface ParsedDocument {
 }
 
 export type AiModelId =
-  | 'Xenova/bert-base-multilingual-cased-ner-hrl'
-  | 'CheezOne/pii-detector-cjk-small';
+  | 'DrDavidH/firm-redact-uer-cluener2020-int8'
+  | 'mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+
+export type AiModelTier = 'fast' | 'deep';
 
 export type AiMirrorMode = 'auto' | 'hf-mirror' | 'hf';
+
+export interface VerifiedModelRecord {
+  verifiedAt: number;
+  device: 'webgpu' | 'wasm';
+}
 
 export interface AiEngineState {
   status: 'idle' | 'probing' | 'downloading' | 'loading' | 'verifying' | 'ready' | 'running' | 'error';
   modelId: AiModelId;
+  tier: AiModelTier;
   mirrorMode: AiMirrorMode;
   activeMirror?: 'hf-mirror' | 'hf';
   mirrorLatencyMs?: number;
   device: 'webgpu' | 'wasm' | 'unknown';
+  webgpuAvailable: boolean | null;
+  webgpuF16: boolean;
+  autoScanOnImport: boolean;
   progress: number;
   progressFile?: string;
   message: string;
   cached: boolean;
   verified: boolean;
   verifiedAt?: number;
+  verifiedModels: Partial<Record<AiModelId, VerifiedModelRecord>>;
 }
 
 export const CATEGORY_META: Record<
