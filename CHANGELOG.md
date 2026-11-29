@@ -1,6 +1,9 @@
 # 更新日志（CHANGELOG）
 
-## v0.3.1 · 2026-11-29 · 待填
+## v0.3.2 · 2026-11-29 · 待填
+- 修复线上 OpenResty 对 `.mjs` 返回 `application/octet-stream` 导致严格浏览器拒载 PDF Worker 的问题：在构建配置中将 `.mjs` 产物自动输出为 `.js` 后缀，已同步上线至 `https://datamask.aigcto.cc` 并复验通过。
+
+## v0.3.1 · 2026-11-29 · b12da29
 - 修正浏览器内本地 AI 线路测速探针路径（对齐 `/resolve/main/config.json`），完成 `PDF + Word + Excel` 多文件同批导入与打包实测，并上线至 `https://datamask.aigcto.cc`。
 
 ## v0.3 · 2026-11-29 · ee203dd

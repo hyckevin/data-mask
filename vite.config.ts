@@ -22,5 +22,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        assetFileNames: (assetInfo) => {
+          const isMjs =
+            assetInfo.names?.some((n) => n.endsWith('.mjs')) ||
+            (typeof assetInfo.name === 'string' && assetInfo.name.endsWith('.mjs'));
+          return isMjs ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]';
+        },
+      },
+    },
   },
 });
