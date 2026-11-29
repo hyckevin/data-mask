@@ -192,7 +192,7 @@ async function probeBestMirror(
     const timer = setTimeout(() => controller.abort(), 2800);
     const t0 = performance.now();
     try {
-      const url = `${MIRROR_HOSTS[mirror]}${modelId}/raw/main/config.json`;
+      const url = `${MIRROR_HOSTS[mirror]}${modelId}/resolve/main/config.json`;
       const resp = await fetch(url, {
         method: 'GET',
         cache: 'no-store',
