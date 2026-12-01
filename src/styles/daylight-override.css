@@ -1,0 +1,83 @@
+/* ==========================================================================
+   data-mask · 晴空桌面（Daylight Native）嵌入式浅色皮肤覆盖
+   仅在 URL 带 ?theme=daylight 时（document.documentElement[data-theme="daylight"]）生效，
+   独立打开 data-mask 仍完整保留「钛灰精密仪」暗色主题。
+   ========================================================================== */
+:root[data-theme="daylight"] {
+  --bg: #F5F7FA;
+  --bg-recess: #EEF2F6;
+  --surface: #FFFFFF;
+  --surface-recess: #F8FAFC;
+  --surface-2: #F1F5F9;
+  --surface-hover: #E8EEF6;
+
+  --text: #0F172A;
+  --text-muted: #475569;
+  --text-faint: #94A3B8;
+  --text-2: #475569;
+  --text-3: #64748B;
+
+  --border: #E2E8F0;
+  --line: #E2E8F0;
+  --line-soft: #EDF2F7;
+  --border-strong: #CBD5E1;
+  --border-control: #CBD5E1;
+  --rim: transparent;
+
+  --accent: #2563EB;
+  --accent-strong: #1D4ED8;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+
+  --cta-bg: #2563EB;
+  --cta-bg-hover: #1D4ED8;
+  --cta-hover: #1D4ED8;
+  --cta-text: #FFFFFF;
+
+  --state-success: #059669;
+  --state-warning: #D97706;
+  --state-danger: #DC2626;
+  --trust: #059669;
+  --trust-soft: rgba(5, 150, 105, 0.10);
+  --info-soft: rgba(37, 99, 235, 0.09);
+  --danger: #DC2626;
+  --danger-soft: rgba(220, 38, 38, 0.09);
+  --scrim: rgba(15, 23, 42, 0.36);
+
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --font-display: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* 浅底高对比 5 类敏感实体识别色 */
+  --ent-org: #B45309;
+  --ent-org-bg: #FEF3C7;
+  --ent-person: #1D4ED8;
+  --ent-person-bg: #DBEAFE;
+  --ent-proj: #6D28D9;
+  --ent-proj-bg: #EDE9FE;
+  --ent-money: #047857;
+  --ent-money-bg: #D1FAE5;
+  --ent-contact: #BE123C;
+  --ent-contact-bg: #FFE4E6;
+}
+
+:root[data-theme="daylight"] input[type="checkbox"]:not(.raw-cb)::before {
+  background: #FFFFFF;
+}
+
+:root[data-theme="daylight"] .topbar {
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid var(--border);
+  box-shadow: none;
+}
+
+:root[data-theme="daylight"] .nav-seg {
+  background: #F1F5F9;
+  border-color: var(--border);
+}
+
+:root[data-theme="daylight"] .nav-seg-btn.active {
+  background: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}

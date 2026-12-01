@@ -45,7 +45,12 @@ export function App() {
     return new URLSearchParams(window.location.search).get('demo') === '1';
   }, []);
 
-  const [page, setPage] = useState<'home' | 'app'>(() => (isDemoBoot ? 'app' : 'home'));
+  const isEmbedMode = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('embed') === '1';
+  }, []);
+
+  const [page, setPage] = useState<'home' | 'app'>(() => (isDemoBoot || isEmbedMode ? 'app' : 'home'));
   const [projects, setProjects] = useState<ProjectWorkspace[]>(() => [
     isDemoBoot ? createDemoWorkspace() : createEmptyProject('默认工作空间'),
   ]);
@@ -425,16 +430,20 @@ export function App() {
       {/* Matte Titanium Workbench Topbar */}
       <header className="topbar">
         <div className="topbar-left">
-          <button
-            type="button"
-            className="brand-mark"
-            title="返回首页"
-            onClick={() => setPage('home')}
-          >
-            <BrandIcon size={24} />
-            <span>data-mask</span>
-          </button>
-          <span className="topbar-sep" aria-hidden="true" />
+          {!isEmbedMode && (
+            <>
+              <button
+                type="button"
+                className="brand-mark"
+                title="返回首页"
+                onClick={() => setPage('home')}
+              >
+                <BrandIcon size={24} />
+                <span>data-mask</span>
+              </button>
+              <span className="topbar-sep" aria-hidden="true" />
+            </>
+          )}
           <CustomSelect
             size="sm"
             minWidth={170}

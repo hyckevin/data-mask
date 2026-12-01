@@ -414,6 +414,23 @@ async function verifyDeepLlmModel(): Promise<void> {
   isVerified = true;
 }
 
+async function probeBundledLocalModel(modelId: AiModelId, probeFile: string): Promise<string | null> {
+  const origin = typeof self !== 'undefined' && self.location ? self.location.origin : '';
+  if (!origin || origin === 'null') return null;
+  try {
+    const resp = await fetch(`${origin}/models/${modelId}/resolve/main/${probeFile}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as Record<string, unknown>;
+    if (!json || typeof json !== 'object') return null;
+    return `${origin}/models/`;
+  } catch {
+    return null;
+  }
+}
+
 async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): Promise<void> {
   if (
     loadedModelId === modelId &&
@@ -435,28 +452,40 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
     );
   }
 
-  if (mirrorMode === 'auto') {
+  const probeFile = modelId === DEEP_MODEL_ID ? 'mlc-chat-config.json' : 'config.json';
+  const bundledModelsBase = await probeBundledLocalModel(modelId, probeFile);
+
+  if (!bundledModelsBase) {
+    if (mirrorMode === 'auto') {
+      self.postMessage({
+        type: 'progress',
+        status: 'probing',
+        progress: 4,
+        file: '正在自动测速并匹配最快下载线路…',
+      });
+      const probe = await probeBestMirror(modelId);
+      selectedMirror = probe.mirror;
+      selectedLatencyMs = probe.latencyMs;
+      self.postMessage({
+        type: 'mirror_selected',
+        activeMirror: selectedMirror,
+        latencyMs: selectedLatencyMs,
+      });
+    } else {
+      selectedMirror = mirrorMode;
+      selectedLatencyMs = undefined;
+      self.postMessage({
+        type: 'mirror_selected',
+        activeMirror: selectedMirror,
+        latencyMs: undefined,
+      });
+    }
+  } else {
     self.postMessage({
       type: 'progress',
-      status: 'probing',
-      progress: 4,
-      file: '正在自动测速并匹配最快下载线路…',
-    });
-    const probe = await probeBestMirror(modelId);
-    selectedMirror = probe.mirror;
-    selectedLatencyMs = probe.latencyMs;
-    self.postMessage({
-      type: 'mirror_selected',
-      activeMirror: selectedMirror,
-      latencyMs: selectedLatencyMs,
-    });
-  } else {
-    selectedMirror = mirrorMode;
-    selectedLatencyMs = undefined;
-    self.postMessage({
-      type: 'mirror_selected',
-      activeMirror: selectedMirror,
-      latencyMs: undefined,
+      status: 'downloading',
+      progress: 12,
+      file: '检测到离线内置模型，正在直接从本机载入…',
     });
   }
 
@@ -464,7 +493,7 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
     configureLocalOnnxWasm();
     env.allowLocalModels = false;
     env.useBrowserCache = true;
-    env.remoteHost = MIRROR_HOSTS[selectedMirror];
+    env.remoteHost = bundledModelsBase ?? MIRROR_HOSTS[selectedMirror];
 
     let onnxTotal = 0;
     let onnxLoaded = 0;
@@ -529,7 +558,9 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
         vram: 1889,
       };
 
-  const modelUrl = `${MIRROR_HOSTS[selectedMirror]}${variant.repo}`;
+  const modelUrl = bundledModelsBase
+    ? `${bundledModelsBase}${variant.repo}`
+    : `${MIRROR_HOSTS[selectedMirror]}${variant.repo}`;
   const modelLibUrl = `${origin}/mlc/${variant.wasm}`;
 
   const engine = await webllm.CreateMLCEngine(variant.id, {
