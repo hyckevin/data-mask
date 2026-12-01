@@ -494,13 +494,15 @@ export function App() {
 
         {/* Right: Offline Status & Auto Local AI Trigger */}
         <div className="topbar-right">
-          <div
-            className="status-chip mono"
-            title="全部文档解析、识别、加密与还原均在本机浏览器内存完成，0 KB 上传服务器"
-          >
-            <span className="status-dot" />
-            <span>{isOnline ? '纯本地 · 0 KB 出网' : '已断网运行 · 0 KB 出网'}</span>
-          </div>
+          {!isEmbedMode && (
+            <div
+              className="status-chip mono"
+              title="全部文档解析、识别、加密与还原均在本机浏览器内存完成，0 KB 上传服务器"
+            >
+              <span className="status-dot" />
+              <span>{isOnline ? '纯本地 · 0 KB 出网' : '已断网运行 · 0 KB 出网'}</span>
+            </div>
+          )}
 
           <button
             type="button"
