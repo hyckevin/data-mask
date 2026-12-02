@@ -1702,22 +1702,30 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
 }
 
 /* ==================== Restore View Highlights ==================== */
+.restore-exact,
+.restore-fuzzy,
+.restore-leftover {
+  font-family: inherit;
+  font-size: 0.94em;
+  line-height: 1.45;
+  padding: 1px 7px;
+  border-radius: 4px;
+  vertical-align: baseline;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  transition: background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+
 .restore-exact {
   background: var(--trust-soft);
-  border: 0;
+  border: 1px solid rgba(102, 184, 146, 0.28);
   border-bottom: 1.5px solid var(--trust);
-  color: var(--text);
-  padding: 2px 5px;
-  border-radius: 3px;
-  font: inherit;
 }
 
 .restore-exact.interactive {
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
 
 .restore-exact.interactive:hover,
@@ -1734,13 +1742,14 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
 
 .restore-exact.rejected {
   background: var(--bg-recess);
-  border-bottom: 1.5px dashed var(--text-3);
+  border: 1px dashed var(--text-3);
   color: var(--text-3);
 }
 
 .restore-edited-tag {
   font-family: var(--font-mono);
   font-size: 10.5px;
+  line-height: 1;
   color: var(--ent-proj);
 }
 
@@ -1751,14 +1760,7 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
 .restore-leftover {
   background: var(--danger-soft);
   border: 1px dashed var(--danger);
-  color: var(--text);
-  padding: 2px 8px;
-  border-radius: 4px;
-  font: inherit;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .restore-leftover.resolved {
@@ -1767,15 +1769,31 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
   border-color: var(--ent-proj);
 }
 
+.restore-fuzzy {
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+  cursor: pointer;
+}
+
+.restore-fuzzy:hover {
+  background: rgba(224, 130, 66, 0.24);
+}
+
+.restore-fuzzy.confirmed {
+  background: var(--trust-soft);
+  border-style: solid;
+  border-color: var(--trust);
+}
+
 .restore-fuzzy.selected,
 .restore-leftover.selected {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
 }
 
 .restore-inspector {
   border-top: 1px solid var(--border-strong);
   background: var(--bg-recess);
-  padding: 11px 14px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1786,38 +1804,53 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  flex-wrap: wrap;
 }
 
-.restore-inspector-row {
+.restore-inspector-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.restore-inspector-orig {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.restore-inspector-reason {
+  font-size: 11.5px;
+  color: var(--accent);
+}
+
+.restore-inspector-quick {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-.restore-fuzzy {
-  background: var(--accent-soft);
-  border: 1px dashed var(--accent);
-  color: var(--text);
-  padding: 2px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  display: inline-flex;
+.restore-inspector-aliases {
+  display: flex;
   align-items: center;
   gap: 6px;
-  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  flex-wrap: wrap;
 }
 
-.restore-fuzzy:hover {
-  background: rgba(224, 130, 66, 0.24);
-  transform: translateY(-1px);
+.restore-inspector-label {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
-.restore-fuzzy.confirmed {
-  background: var(--trust-soft);
-  border-style: solid;
-  border-color: var(--trust);
+.restore-inspector-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .restore-fuzzy-hint {

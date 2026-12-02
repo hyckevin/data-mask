@@ -322,7 +322,7 @@ export function RestoreWorkbench({
       return aSame - bSame;
     });
     return [
-      { value: '', label: '换成本项目其它实体…' },
+      { value: '', label: '改换其他实体' },
       ...sorted.map((ent) => ({
         value: ent.canonical,
         label: `${ent.canonical}（${ent.placeholder}）`,
@@ -560,125 +560,126 @@ export function RestoreWorkbench({
             {rightMode === 'review' && activeMatch && (
               <div className="restore-inspector" role="region" aria-label="单处替换纠偏面板">
                 <div className="restore-inspector-head">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, color: 'var(--text)' }}>单处纠偏</span>
-                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
-                      原文：{activeMatch.matchedText}
-                    </span>
+                  <div className="restore-inspector-meta">
+                    <span className="mono restore-inspector-orig">原文：{activeMatch.matchedText}</span>
                     {activeMatch.reason && (
-                      <span style={{ fontSize: 11.5, color: 'var(--accent)' }}>
-                        {activeMatch.reason}
-                      </span>
+                      <span className="restore-inspector-reason">{activeMatch.reason}</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="关闭单处纠偏面板"
-                    onClick={() => setActiveMatchId(null)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-
-                {/* Row 1: Quick accept / alias switch / keep original / reset */}
-                <div className="restore-inspector-row">
-                  {activeMatch.kind === 'fuzzy' && !activeMatch.accepted && (
+                  <div className="restore-inspector-quick">
+                    {activeMatch.kind === 'fuzzy' && !activeMatch.accepted && (
+                      <button
+                        type="button"
+                        className="btn btn-accent btn-sm"
+                        onClick={() => {
+                          applyOverride(
+                            activeMatch.id,
+                            { accepted: true },
+                            `已补回「${activeMatch.matchedText}」→「${activeMatch.originalText}」`
+                          );
+                          setActiveMatchId(null);
+                        }}
+                      >
+                        <Check size={13} />
+                        确认补回
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn btn-accent btn-sm"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => {
                         applyOverride(
                           activeMatch.id,
-                          { accepted: true },
-                          `已补回「${activeMatch.matchedText}」→「${activeMatch.originalText}」`
+                          { accepted: false },
+                          `已保留原文「${activeMatch.matchedText}」不替换`
                         );
                         setActiveMatchId(null);
                       }}
                     >
-                      <Check size={13} />
-                      确认补回「{activeMatch.originalText}」
+                      保留原样
                     </button>
-                  )}
-
-                  {activeEntity && activeEntity.aliases.length > 0 && (
-                    <>
+                    {acceptedOverrides[activeMatch.id] !== undefined && (
                       <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          applyOverride(activeMatch.id, null, '已恢复默认自动还原');
+                          setActiveMatchId(null);
+                        }}
+                      >
+                        <RotateCcw size={12} />
+                        恢复默认
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="关闭单处纠偏面板"
+                      onClick={() => setActiveMatchId(null)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {activeEntity && activeEntity.aliases.length > 0 && (
+                  <div className="restore-inspector-aliases">
+                    <span className="restore-inspector-label">简称切换</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        applyOverride(
+                          activeMatch.id,
+                          { accepted: true, customText: activeEntity.canonical },
+                          `已改用全称「${activeEntity.canonical}」`
+                        );
+                        setCustomInput(activeEntity.canonical);
+                      }}
+                    >
+                      {activeEntity.canonical}
+                    </button>
+                    {activeEntity.aliases.map((al) => (
+                      <button
+                        key={al}
                         type="button"
                         className="btn btn-ghost btn-sm"
                         onClick={() => {
                           applyOverride(
                             activeMatch.id,
-                            { accepted: true, customText: activeEntity.canonical },
-                            `已改用全称「${activeEntity.canonical}」`
+                            { accepted: true, customText: al },
+                            `已改用简称「${al}」`
                           );
-                          setCustomInput(activeEntity.canonical);
+                          setCustomInput(al);
                         }}
                       >
-                        全称：{activeEntity.canonical}
+                        {al}
                       </button>
-                      {activeEntity.aliases.map((al) => (
-                        <button
-                          key={al}
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => {
-                            applyOverride(
-                              activeMatch.id,
-                              { accepted: true, customText: al },
-                              `已改用简称「${al}」`
-                            );
-                            setCustomInput(al);
-                          }}
-                        >
-                          改用简称：{al}
-                        </button>
-                      ))}
-                    </>
-                  )}
+                    ))}
+                  </div>
+                )}
 
-                  <button
-                    type="button"
-                    className="btn btn-subtle btn-sm"
-                    onClick={() => {
-                      applyOverride(
-                        activeMatch.id,
-                        { accepted: false },
-                        `已保留原文「${activeMatch.matchedText}」不替换`
-                      );
-                      setActiveMatchId(null);
-                    }}
-                  >
-                    保留原样不替换
-                  </button>
-
-                  {acceptedOverrides[activeMatch.id] !== undefined && (
-                    <button
-                      type="button"
-                      className="btn btn-subtle btn-sm"
-                      onClick={() => {
-                        applyOverride(activeMatch.id, null, '已恢复默认自动还原');
-                        setActiveMatchId(null);
-                      }}
-                    >
-                      <RotateCcw size={12} />
-                      恢复默认
-                    </button>
-                  )}
-                </div>
-
-                {/* Row 2: Swap to another entity in this project */}
-                {project.entities.length > 0 && (
-                  <div className="restore-inspector-row">
-                    <span style={{ fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
-                      模型写串了？
-                    </span>
+                <form
+                  className="restore-inspector-controls"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = customInput.trim();
+                    if (!clean) return;
+                    applyOverride(
+                      activeMatch.id,
+                      { accepted: true, customText: clean },
+                      `已将「${activeMatch.matchedText}」更正为「${clean}」`
+                    );
+                    setActiveMatchId(null);
+                  }}
+                >
+                  {project.entities.length > 0 && (
                     <CustomSelect
                       size="sm"
                       placement="up"
-                      minWidth={200}
-                      maxWidth={280}
-                      ariaLabel="换成本项目其它实体"
+                      minWidth={132}
+                      maxWidth={168}
+                      ariaLabel="改换其他实体"
                       value=""
                       options={swapEntityOptions}
                       onChange={(chosenCanonical) => {
@@ -692,36 +693,24 @@ export function RestoreWorkbench({
                         setActiveMatchId(null);
                       }}
                     />
-                  </div>
-                )}
-
-                {/* Row 3: Custom free-text replacement */}
-                <form
-                  className="restore-inspector-row"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const clean = customInput.trim();
-                    if (!clean) return;
-                    applyOverride(
-                      activeMatch.id,
-                      { accepted: true, customText: clean },
-                      `已将「${activeMatch.matchedText}」手动更正为「${clean}」`
-                    );
-                    setActiveMatchId(null);
-                  }}
-                >
+                  )}
                   <input
                     type="text"
                     className="input-field input-sm"
-                    style={{ flex: 1, minWidth: 140 }}
-                    placeholder="或直接输入任意替换文字…"
+                    style={{ flex: 1, minWidth: 120 }}
+                    placeholder="或手写替换内容…"
                     value={customInput}
                     onChange={(e) => setCustomInput(e.target.value)}
                     aria-label="自定义替换文字"
                   />
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={!customInput.trim()}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={!customInput.trim()}
+                  >
                     <Check size={13} />
-                    应用修改
+                    应用
                   </button>
                 </form>
               </div>
