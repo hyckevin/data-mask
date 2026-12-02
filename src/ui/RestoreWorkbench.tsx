@@ -442,8 +442,11 @@ export function RestoreWorkbench({
                 className="doc-textarea"
                 value={llmText}
                 onChange={(e) => {
-                  onChangeLlmText(e.target.value);
-                  onChangeAcceptedOverrides({});
+                  const nextVal = e.target.value;
+                  onChangeLlmText(nextVal);
+                  if (!nextVal.trim()) {
+                    onChangeAcceptedOverrides({});
+                  }
                   setManualFinalDraft(null);
                   setActiveMatchId(null);
                   setPendingExportAction(null);

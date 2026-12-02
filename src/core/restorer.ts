@@ -124,7 +124,6 @@ export function analyzeRestore(
   const input = stripAntiDriftHeader(rawInput);
   const activeEntities = entities.filter((e) => e.enabled);
   const candidates: RestoreMatch[] = [];
-  let seq = 0;
 
   // Pass 1: Exact placeholder matches (highest priority)
   for (const ent of activeEntities) {
@@ -205,7 +204,7 @@ export function analyzeRestore(
         if (matchedText === ent.placeholder) continue;
         const start = m.index;
         const end = start + matchedText.length;
-        const id = `rm_fuzzy_${start}_${end}_${seq++}`;
+        const id = `rm_fuzzy_${start}_${end}_${matchedText}`;
         const ov = resolveOverride(acceptedOverrides[id], false);
         const effectiveText = ov.accepted ? (ov.customText ?? ent.canonical) : matchedText;
         candidates.push({
@@ -246,7 +245,7 @@ export function analyzeRestore(
       if (rawCode !== entCode) continue;
       if (rawLabel === entLabel) continue;
       if (editDistance(rawLabel, entLabel) === 1) {
-        const id = `rm_fuzzy_${start}_${end}_${seq++}`;
+        const id = `rm_fuzzy_${start}_${end}_${bm[0]}`;
         const ov = resolveOverride(acceptedOverrides[id], false);
         const effectiveText = ov.accepted ? (ov.customText ?? ent.canonical) : bm[0];
         candidates.push({
