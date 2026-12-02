@@ -259,12 +259,22 @@ export class LocalAiEngine {
       const data = event.data;
 
       if (data.type === 'mirror_selected') {
-        const label = data.activeMirror === 'hf-mirror' ? '国内加速线路' : '官方线路';
+        const label =
+          data.activeMirror === 'cache'
+            ? '本机已缓存模型'
+            : data.activeMirror === 'bundled'
+            ? '本站高速节点'
+            : data.activeMirror === 'hf-mirror'
+            ? '国内加速线路'
+            : '官方线路';
         const ms = data.latencyMs ? `（${data.latencyMs}ms）` : '';
         this.emit({
           activeMirror: data.activeMirror,
           mirrorLatencyMs: data.latencyMs,
-          message: `已自动选择${label}${ms}，正在下载并缓存到浏览器本地…`,
+          message:
+            data.activeMirror === 'cache'
+              ? '命中本机已缓存模型，正在离线快速载入…'
+              : `已接入${label}${ms}，正在下载并缓存到浏览器本地…`,
         });
         return;
       }
@@ -278,9 +288,13 @@ export class LocalAiEngine {
           msg = '下载完成，正在执行文件完整性与本地推理自检…';
         } else if (data.status === 'running') {
           msg = `${data.file || `${opt.shortBadge}扫描中（${data.progress}%）`}`;
+        } else if (this.state.activeMirror === 'cache') {
+          msg = data.file || `正在从本机缓存载入${opt.shortBadge}（${data.progress}%）`;
         } else {
           const mirrorTag =
-            this.state.activeMirror === 'hf-mirror'
+            this.state.activeMirror === 'bundled'
+              ? '本站高速节点'
+              : this.state.activeMirror === 'hf-mirror'
               ? '国内加速线路'
               : this.state.activeMirror === 'hf'
               ? '官方线路'

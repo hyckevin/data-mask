@@ -212,7 +212,14 @@ export function AiModelPanel({
                 1. 自动网络测速选源
                 {aiState.activeMirror && (
                   <span className="mono" style={{ marginLeft: 6, color: 'var(--text-3)' }}>
-                    ({aiState.activeMirror === 'hf-mirror' ? '国内加速' : '官方源'}
+                    (
+                    {aiState.activeMirror === 'cache'
+                      ? '本机已缓存'
+                      : aiState.activeMirror === 'bundled'
+                      ? '本站高速节点'
+                      : aiState.activeMirror === 'hf-mirror'
+                      ? '国内加速'
+                      : '官方源'}
                     {aiState.mirrorLatencyMs ? ` ${aiState.mirrorLatencyMs}ms` : ''})
                   </span>
                 )}

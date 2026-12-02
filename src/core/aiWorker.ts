@@ -60,7 +60,7 @@ let loadedNerPipeline: FastNerPipeline | null = null;
 let loadedMlcEngine: MlcEngineLike | null = null;
 let loadedModelId: AiModelId | null = null;
 let loadedDevice: 'webgpu' | 'wasm' = 'wasm';
-let selectedMirror: 'hf-mirror' | 'hf' = 'hf-mirror';
+let selectedMirror: 'hf-mirror' | 'hf' | 'bundled' | 'cache' = 'bundled';
 let selectedLatencyMs: number | undefined;
 let isVerified = false;
 const cancelledRequests = new Set<string>();
@@ -414,6 +414,38 @@ async function verifyDeepLlmModel(): Promise<void> {
   isVerified = true;
 }
 
+/**
+ * Check browser Cache API first to see if this model is ALREADY cached under any host
+ * (e.g. huggingface.co, hf-mirror.com, or our own /models/ origin).
+ * Locking onto the already-cached remoteHost prevents re-downloading 98 MB when mirror probing changes!
+ */
+async function findCachedRemoteHost(modelId: AiModelId, cacheName: string): Promise<string | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    const marker = `${modelId}/resolve/main/`;
+    if (cacheName === 'transformers-cache') {
+      const onnxKey = keys.find((k) => k.url.includes(marker) && k.url.endsWith('.onnx'));
+      if (!onnxKey) return null;
+      const idx = onnxKey.url.indexOf(modelId);
+      if (idx <= 0) return null;
+      const hostPrefix = onnxKey.url.slice(0, idx);
+      // Confirm config.json is also cached under the same host prefix
+      const hasConfig = keys.some((k) => k.url.startsWith(`${hostPrefix}${marker}config.json`));
+      if (!hasConfig) return null;
+      return hostPrefix;
+    }
+    // WebLLM cache check
+    const hit = keys.find((k) => k.url.includes(modelId));
+    if (!hit) return null;
+    const idx = hit.url.indexOf(modelId);
+    return idx > 0 ? hit.url.slice(0, idx) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function probeBundledLocalModel(modelId: AiModelId, probeFile: string): Promise<string | null> {
   const origin = typeof self !== 'undefined' && self.location ? self.location.origin : '';
   if (!origin || origin === 'null') return null;
@@ -453,10 +485,48 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
   }
 
   const probeFile = modelId === DEEP_MODEL_ID ? 'mlc-chat-config.json' : 'config.json';
-  const bundledModelsBase = await probeBundledLocalModel(modelId, probeFile);
 
-  if (!bundledModelsBase) {
-    if (mirrorMode === 'auto') {
+  // 1. Check browser Cache API FIRST — never re-download if this model is already cached under any host!
+  const cachedHost =
+    modelId === FAST_MODEL_ID
+      ? await findCachedRemoteHost(modelId, 'transformers-cache')
+      : await findCachedRemoteHost(modelId, 'webllm/model');
+
+  let resolvedRemoteHost: string | null = cachedHost;
+
+  if (cachedHost) {
+    selectedMirror = 'cache';
+    selectedLatencyMs = undefined;
+    self.postMessage({
+      type: 'mirror_selected',
+      activeMirror: 'cache',
+      latencyMs: undefined,
+    });
+    self.postMessage({
+      type: 'progress',
+      status: 'downloading',
+      progress: 25,
+      file: '命中本机已缓存模型，正在离线载入…',
+    });
+  } else {
+    // 2. Not cached yet: prefer same-origin /models/ (Cloudflare CDN / local bundled, zero CORS, fast!)
+    const bundledModelsBase = await probeBundledLocalModel(modelId, probeFile);
+    if (bundledModelsBase) {
+      resolvedRemoteHost = bundledModelsBase;
+      selectedMirror = 'bundled';
+      selectedLatencyMs = undefined;
+      self.postMessage({
+        type: 'mirror_selected',
+        activeMirror: 'bundled',
+        latencyMs: undefined,
+      });
+      self.postMessage({
+        type: 'progress',
+        status: 'downloading',
+        progress: 12,
+        file: '已接入本站高速节点，正在缓存至本机浏览器…',
+      });
+    } else if (mirrorMode === 'auto') {
       self.postMessage({
         type: 'progress',
         status: 'probing',
@@ -466,6 +536,7 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
       const probe = await probeBestMirror(modelId);
       selectedMirror = probe.mirror;
       selectedLatencyMs = probe.latencyMs;
+      resolvedRemoteHost = MIRROR_HOSTS[probe.mirror];
       self.postMessage({
         type: 'mirror_selected',
         activeMirror: selectedMirror,
@@ -474,26 +545,20 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
     } else {
       selectedMirror = mirrorMode;
       selectedLatencyMs = undefined;
+      resolvedRemoteHost = MIRROR_HOSTS[mirrorMode];
       self.postMessage({
         type: 'mirror_selected',
         activeMirror: selectedMirror,
         latencyMs: undefined,
       });
     }
-  } else {
-    self.postMessage({
-      type: 'progress',
-      status: 'downloading',
-      progress: 12,
-      file: '检测到离线内置模型，正在直接从本机载入…',
-    });
   }
 
   if (modelId === FAST_MODEL_ID) {
     configureLocalOnnxWasm();
     env.allowLocalModels = false;
     env.useBrowserCache = true;
-    env.remoteHost = bundledModelsBase ?? MIRROR_HOSTS[selectedMirror];
+    env.remoteHost = resolvedRemoteHost ?? MIRROR_HOSTS.hf;
 
     let onnxTotal = 0;
     let onnxLoaded = 0;
@@ -558,9 +623,7 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
         vram: 1889,
       };
 
-  const modelUrl = bundledModelsBase
-    ? `${bundledModelsBase}${variant.repo}`
-    : `${MIRROR_HOSTS[selectedMirror]}${variant.repo}`;
+  const modelUrl = `${resolvedRemoteHost ?? MIRROR_HOSTS.hf}${variant.repo}`;
   const modelLibUrl = `${origin}/mlc/${variant.wasm}`;
 
   const engine = await webllm.CreateMLCEngine(variant.id, {

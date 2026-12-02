@@ -143,7 +143,7 @@ export interface AiEngineState {
   modelId: AiModelId;
   tier: AiModelTier;
   mirrorMode: AiMirrorMode;
-  activeMirror?: 'hf-mirror' | 'hf';
+  activeMirror?: 'hf-mirror' | 'hf' | 'bundled' | 'cache';
   mirrorLatencyMs?: number;
   device: 'webgpu' | 'wasm' | 'unknown';
   webgpuAvailable: boolean | null;
