@@ -497,4 +497,32 @@ describe('data-mask core engine', () => {
     expect(models.length).toBe(2);
     expect(models.every((m) => m.url.startsWith('https://'))).toBe(true);
   });
+
+  it('v0.8 regression: allows per-span custom overrides on exact, fuzzy, and inline leftover restore matches', () => {
+    const entities = syncDetectionsToEntities(
+      [
+        { start: 0, end: 10, text: '星海智造科技有限公司', category: 'org', source: 'manual', confidence: 1 },
+        { start: 11, end: 21, text: '华辰新能源集团有限公司', category: 'org', source: 'manual', confidence: 1 },
+      ],
+      []
+    );
+    const llmReply = '由【公司B】牵头，并与 公司 A 核对【公司Z】条款。';
+    const initial = analyzeRestore(llmReply, entities, { enabled: false, factor: 1.5 });
+    const exactMatch = initial.matches.find((m) => m.kind === 'exact')!;
+    const fuzzyMatch = initial.matches.find((m) => m.kind === 'fuzzy')!;
+    const leftoverMatch = initial.matches.find((m) => m.kind === 'leftover')!;
+    expect(exactMatch.effectiveText).toBe('华辰新能源集团有限公司');
+    expect(leftoverMatch.matchedText).toBe('【公司Z】');
+    expect(initial.leftoverTokens).toEqual(['【公司Z】']);
+
+    // User corrects swapped exact match (B -> A), switches fuzzy match to short alias, and replaces leftover
+    const updated = analyzeRestore(llmReply, entities, { enabled: false, factor: 1.5 }, {
+      [exactMatch.id]: { accepted: true, customText: '星海智造科技有限公司' },
+      [fuzzyMatch.id]: { accepted: true, customText: '星海智造' },
+      [leftoverMatch.id]: { accepted: true, customText: '第三方监管机构' },
+    });
+    expect(updated.restoredText).toBe('由星海智造科技有限公司牵头，并与 星海智造 核对第三方监管机构条款。');
+    expect(updated.leftoverTokens).toEqual([]);
+    expect(updated.matches.find((m) => m.id === exactMatch.id)?.isCustomEdited).toBe(true);
+  });
 });

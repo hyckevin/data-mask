@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -6,22 +6,27 @@ import {
   Copy,
   Download,
   FileUp,
+  Pencil,
   RotateCcw,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { DEMO_LLM_REPLY } from '../core/demoData';
 import { restoreDocxBuffer } from '../core/docxProcessor';
 import { analyzeRestore, stripAntiDriftHeader } from '../core/restorer';
 import { restoreXlsxBuffer } from '../core/xlsxProcessor';
-import type { ProjectWorkspace } from '../core/types';
+import type { ProjectWorkspace, RestoreMatch, RestoreOverride } from '../core/types';
+import { CustomSelect } from './CustomSelect';
 
 interface RestoreWorkbenchProps {
   project: ProjectWorkspace;
   llmText: string;
   onChangeLlmText: (val: string) => void;
-  acceptedOverrides: Record<string, boolean>;
-  onChangeAcceptedOverrides: (next: Record<string, boolean>) => void;
+  acceptedOverrides: Record<string, RestoreOverride>;
+  onChangeAcceptedOverrides: (next: Record<string, RestoreOverride>) => void;
 }
+
+type RestoreViewMode = 'review' | 'edit';
 
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
@@ -39,11 +44,21 @@ export function RestoreWorkbench({
   acceptedOverrides,
   onChangeAcceptedOverrides,
 }: RestoreWorkbenchProps) {
+  const [rightMode, setRightMode] = useState<RestoreViewMode>('review');
+  const [manualFinalDraft, setManualFinalDraft] = useState<string | null>(null);
+  const [activeMatchId, setActiveMatchId] = useState<string | null>(null);
+  const [customInput, setCustomInput] = useState('');
   const [includeFuzzyOnFile, setIncludeFuzzyOnFile] = useState(true);
   const [unscaleExcelNums, setUnscaleExcelNums] = useState(true);
   const [pendingExportAction, setPendingExportAction] = useState<'copy' | 'download' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setManualFinalDraft(null);
+    setActiveMatchId(null);
+    setPendingExportAction(null);
+  }, [project.id]);
 
   const cleanedInput = useMemo(() => stripAntiDriftHeader(llmText), [llmText]);
 
@@ -57,47 +72,95 @@ export function RestoreWorkbench({
     [result.matches]
   );
 
-  const unresolvedCount = pendingFuzzy.length + result.leftoverTokens.length;
+  const pendingLeftover = useMemo(
+    () => result.matches.filter((m) => m.kind === 'leftover' && !m.accepted),
+    [result.matches]
+  );
 
-  const toggleMatch = (id: string, currentAccepted: boolean) => {
-    onChangeAcceptedOverrides({ ...acceptedOverrides, [id]: !currentAccepted });
+  const customEditedCount = useMemo(
+    () => result.matches.filter((m) => m.isCustomEdited || (m.kind === 'exact' && !m.accepted)).length,
+    [result.matches]
+  );
+
+  const unresolvedCount = pendingFuzzy.length + pendingLeftover.length;
+  const effectiveFinalText = manualFinalDraft !== null ? manualFinalDraft : result.restoredText;
+
+  const activeMatch: RestoreMatch | null = useMemo(
+    () => (activeMatchId ? result.matches.find((m) => m.id === activeMatchId) || null : null),
+    [activeMatchId, result.matches]
+  );
+
+  const openInspector = (m: RestoreMatch) => {
+    if (activeMatchId === m.id) {
+      setActiveMatchId(null);
+      return;
+    }
+    setActiveMatchId(m.id);
+    setCustomInput(
+      m.isCustomEdited
+        ? m.effectiveText
+        : m.kind === 'leftover'
+        ? ''
+        : m.originalText
+    );
+  };
+
+  const applyOverride = (id: string, override: RestoreOverride | null, msg?: string) => {
+    const next = { ...acceptedOverrides };
+    if (override === null) {
+      delete next[id];
+    } else {
+      next[id] = override;
+    }
+    onChangeAcceptedOverrides(next);
+    setManualFinalDraft(null);
     setPendingExportAction(null);
+    if (msg) setFeedback({ kind: 'ok', text: msg });
   };
 
   const acceptAllFuzzy = () => {
-    const next: Record<string, boolean> = { ...acceptedOverrides };
+    const next: Record<string, RestoreOverride> = { ...acceptedOverrides };
     for (const m of result.matches) {
-      if (m.kind === 'fuzzy') next[m.id] = true;
+      if (m.kind === 'fuzzy' && !m.accepted) {
+        next[m.id] = { accepted: true };
+      }
     }
     onChangeAcceptedOverrides(next);
+    setManualFinalDraft(null);
     setPendingExportAction(null);
-    setFeedback({ kind: 'ok', text: `已一键补回全部 ${result.fuzzyCount} 处疑似变形代号` });
+    setFeedback({ kind: 'ok', text: `已一键补回全部 ${pendingFuzzy.length} 处疑似变形代号` });
   };
 
   const executeCopyRestored = async () => {
-    if (!result.restoredText.trim()) return;
+    if (!effectiveFinalText.trim()) return;
     setPendingExportAction(null);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(result.restoredText);
+        await navigator.clipboard.writeText(effectiveFinalText);
       }
-      setFeedback({ kind: 'ok', text: '已复制还原后的真实内容' });
+      setFeedback({
+        kind: 'ok',
+        text: manualFinalDraft !== null ? '已复制自定义终稿内容' : '已复制还原后的真实内容',
+      });
     } catch {
       setFeedback({ kind: 'warn', text: '剪贴板写入受限，可直接下载还原后的 Markdown 文件' });
     }
   };
 
   const executeDownloadRestoredMd = () => {
-    if (!result.restoredText.trim()) return;
+    if (!effectiveFinalText.trim()) return;
     setPendingExportAction(null);
-    const blob = new Blob([result.restoredText], { type: 'text/markdown;charset=utf-8' });
+    const blob = new Blob([effectiveFinalText], { type: 'text/markdown;charset=utf-8' });
     downloadBlob(blob, `${project.name}_已还原.md`);
-    setFeedback({ kind: 'ok', text: '已导出还原后的 Markdown 文档' });
+    setFeedback({
+      kind: 'ok',
+      text: manualFinalDraft !== null ? '已导出自定义终稿 Markdown 文档' : '已导出还原后的 Markdown 文档',
+    });
   };
 
   const handleCopyRestored = async () => {
-    if (!result.restoredText.trim()) return;
-    if (unresolvedCount > 0) {
+    if (!effectiveFinalText.trim()) return;
+    if (manualFinalDraft === null && unresolvedCount > 0) {
       setPendingExportAction('copy');
       return;
     }
@@ -105,8 +168,8 @@ export function RestoreWorkbench({
   };
 
   const handleDownloadRestoredMd = () => {
-    if (!result.restoredText.trim()) return;
-    if (unresolvedCount > 0) {
+    if (!effectiveFinalText.trim()) return;
+    if (manualFinalDraft === null && unresolvedCount > 0) {
       setPendingExportAction('download');
       return;
     }
@@ -174,30 +237,63 @@ export function RestoreWorkbench({
         nodes.push(<span key={`rt_${cursor}`}>{cleanedInput.slice(cursor, m.start)}</span>);
       }
 
+      const isSelected = activeMatchId === m.id;
+
       if (m.kind === 'fuzzy') {
         nodes.push(
           <button
             key={m.id}
             type="button"
-            className={`restore-fuzzy ${m.accepted ? 'confirmed' : ''}`}
-            title={`${m.reason || '疑似变形代号'} · 点击${m.accepted ? '撤销' : '确认补回'}「${m.originalText}」`}
-            onClick={() => toggleMatch(m.id, m.accepted)}
+            className={`restore-fuzzy ${m.accepted ? 'confirmed' : ''} ${
+              m.isCustomEdited ? 'custom-edited' : ''
+            } ${isSelected ? 'selected' : ''}`}
+            title={`${m.reason || '疑似变形代号'} · 点击可确认补回、更换其它实体、改用简称或手写更正`}
+            onClick={() => openInspector(m)}
           >
-            <span>{m.accepted ? m.originalText : m.matchedText}</span>
+            <span>{m.effectiveText}</span>
             <span className="restore-fuzzy-hint">
-              {m.accepted ? '已补回 ✓' : `→ ${m.originalText} ?`}
+              {m.isCustomEdited
+                ? '已更正 ✎'
+                : m.accepted
+                ? '已补回 ✓'
+                : `→ ${m.originalText} ?`}
+            </span>
+          </button>
+        );
+      } else if (m.kind === 'leftover') {
+        nodes.push(
+          <button
+            key={m.id}
+            type="button"
+            className={`restore-leftover ${m.accepted ? 'resolved' : ''} ${isSelected ? 'selected' : ''}`}
+            title={
+              m.accepted
+                ? `已手动替换「${m.matchedText}」→「${m.effectiveText}」（点击再次修改）`
+                : `字典未收录「${m.matchedText}」，点击手动指定替换为任意实体或文本`
+            }
+            onClick={() => openInspector(m)}
+          >
+            <span>{m.effectiveText}</span>
+            <span className="restore-fuzzy-hint">
+              {m.accepted ? '已指定 ✎' : '未收录 · 点此更正'}
             </span>
           </button>
         );
       } else {
         nodes.push(
-          <span
+          <button
             key={m.id}
-            className="restore-exact"
-            title={`${m.matchedText} → ${m.originalText}${m.reason ? ` (${m.reason})` : ''}`}
+            type="button"
+            className={`restore-exact interactive ${m.isCustomEdited ? 'custom-edited' : ''} ${
+              !m.accepted ? 'rejected' : ''
+            } ${isSelected ? 'selected' : ''}`}
+            title={`大模型原文「${m.matchedText}」→「${m.effectiveText}」 · 点击可纠偏换实体、改用简称或撤销替换`}
+            onClick={() => openInspector(m)}
           >
-            {m.originalText}
-          </span>
+            <span>{m.effectiveText}</span>
+            {m.isCustomEdited && <span className="restore-edited-tag">已改</span>}
+            {!m.accepted && <span className="restore-edited-tag muted">未替换</span>}
+          </button>
         );
       }
       cursor = m.end;
@@ -207,8 +303,40 @@ export function RestoreWorkbench({
       nodes.push(<span key={`rt_${cursor}`}>{cleanedInput.slice(cursor)}</span>);
     }
 
-    return <div className="doc-prose">{nodes}</div>;
+    return (
+      <>
+        <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 12 }}>
+          提示：点击任意绿色、黄色或红色高亮词，均可纠偏换成本项目其它实体、改用简称、自定义手写或撤销替换；也可切到「终稿自由编辑」直接润色全文。
+        </div>
+        <div className="doc-prose">{nodes}</div>
+      </>
+    );
   };
+
+  // Options for "swap to another entity in this project" (same category sorted first)
+  const swapEntityOptions = useMemo(() => {
+    if (!activeMatch) return [];
+    const sorted = [...project.entities].sort((a, b) => {
+      const aSame = a.category === activeMatch.category ? 0 : 1;
+      const bSame = b.category === activeMatch.category ? 0 : 1;
+      return aSame - bSame;
+    });
+    return [
+      { value: '', label: '换成本项目其它实体…' },
+      ...sorted.map((ent) => ({
+        value: ent.canonical,
+        label: `${ent.canonical}（${ent.placeholder}）`,
+      })),
+    ];
+  }, [activeMatch, project.entities]);
+
+  const activeEntity = useMemo(
+    () =>
+      activeMatch?.entityId
+        ? project.entities.find((e) => e.id === activeMatch.entityId) || null
+        : null,
+    [activeMatch, project.entities]
+  );
 
   return (
     <div className="deck-chassis">
@@ -242,10 +370,12 @@ export function RestoreWorkbench({
               onClick={() => {
                 onChangeLlmText(DEMO_LLM_REPLY);
                 onChangeAcceptedOverrides({});
+                setManualFinalDraft(null);
+                setActiveMatchId(null);
                 setPendingExportAction(null);
                 setFeedback({
                   kind: 'warn',
-                  text: '已载入模拟大模型回复（含 3 处故意写歪的代号：公司 A / [公司B] / A项目，可在右侧标黄处单击补回）',
+                  text: '已载入模拟大模型回复（含 3 处故意写歪的代号；点击任意绿/黄高亮词均可纠偏或自定义替换）',
                 });
               }}
             >
@@ -259,6 +389,8 @@ export function RestoreWorkbench({
                 onClick={() => {
                   onChangeLlmText('');
                   onChangeAcceptedOverrides({});
+                  setManualFinalDraft(null);
+                  setActiveMatchId(null);
                   setPendingExportAction(null);
                   setFeedback(null);
                 }}
@@ -312,6 +444,8 @@ export function RestoreWorkbench({
                 onChange={(e) => {
                   onChangeLlmText(e.target.value);
                   onChangeAcceptedOverrides({});
+                  setManualFinalDraft(null);
+                  setActiveMatchId(null);
                   setPendingExportAction(null);
                 }}
                 placeholder="把 ChatGPT / Claude / Gemini / Kimi 返回的文字或 Markdown 表格粘贴到这里，右侧实时高亮还原结果……"
@@ -319,50 +453,279 @@ export function RestoreWorkbench({
             </div>
           </div>
 
-          {/* Right: Restored Preview + Fuzzy Confirm */}
+          {/* Right: Restored Preview + Per-Span Correction + Free-Edit Final Draft */}
           <div className="pane-right">
-            <div className="pane-head">
+            <div className="pane-head" style={{ flexWrap: 'wrap' }}>
               <div className="pane-title">
-                <span>真实内容还原层（输出）</span>
+                <span>真实内容还原层</span>
                 <span className="mono" style={{ color: 'var(--trust)' }}>
                   精准 {result.exactCount + result.scaledMoneyCount}
                 </span>
                 {result.fuzzyCount > 0 && (
                   <span className="mono" style={{ color: 'var(--accent)' }}>
-                    疑似变形 {pendingFuzzy.length}/{result.fuzzyCount}
+                    变形 {pendingFuzzy.length}/{result.fuzzyCount}
+                  </span>
+                )}
+                {customEditedCount > 0 && (
+                  <span className="mono" style={{ color: 'var(--ent-proj)' }}>
+                    已改 {customEditedCount}
                   </span>
                 )}
               </div>
 
-              {pendingFuzzy.length > 0 && (
-                <button type="button" className="btn btn-accent btn-sm" onClick={acceptAllFuzzy}>
-                  <CheckCheck size={13} />
-                  一键补回全部 {pendingFuzzy.length} 处变形
-                </button>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div className="sub-tabs" role="tablist" aria-label="还原输出模式">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightMode === 'review'}
+                    className={`sub-tab ${rightMode === 'review' ? 'active' : ''}`}
+                    onClick={() => setRightMode('review')}
+                  >
+                    高亮审校
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightMode === 'edit'}
+                    className={`sub-tab ${rightMode === 'edit' ? 'active' : ''}`}
+                    onClick={() => {
+                      setRightMode('edit');
+                      setActiveMatchId(null);
+                    }}
+                  >
+                    <Pencil size={12} />
+                    终稿自由编辑{manualFinalDraft !== null ? ' ·' : ''}
+                  </button>
+                </div>
+
+                {rightMode === 'review' && pendingFuzzy.length > 0 && (
+                  <button type="button" className="btn btn-accent btn-sm" onClick={acceptAllFuzzy}>
+                    <CheckCheck size={13} />
+                    一键补回 {pendingFuzzy.length} 处变形
+                  </button>
+                )}
+              </div>
             </div>
+
+            {manualFinalDraft !== null && (
+              <div className="merge-bar" style={{ justifyContent: 'space-between' }}>
+                <span>已进入终稿自由编辑，复制与导出将直接使用你的终稿。</span>
+                <button
+                  type="button"
+                  className="btn btn-subtle btn-sm"
+                  onClick={() => {
+                    setManualFinalDraft(null);
+                    setFeedback({ kind: 'ok', text: '已按左侧回复与单处更正重新生成还原稿' });
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  按左侧重算
+                </button>
+              </div>
+            )}
 
             <div className="doc-body">
-              {renderRestoredPreview()}
+              {rightMode === 'edit' ? (
+                <textarea
+                  className="doc-textarea"
+                  value={effectiveFinalText}
+                  onChange={(e) => setManualFinalDraft(e.target.value)}
+                  placeholder="在这里可像普通文档一样自由修改还原后的终稿，改完直接点下方复制或导出……"
+                  aria-label="还原终稿自由编辑区"
+                />
+              ) : (
+                <>
+                  {renderRestoredPreview()}
 
-              {result.leftoverTokens.length > 0 && (
-                <div className="leftover-box">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, marginBottom: 4 }}>
-                    <AlertTriangle size={14} color="var(--accent)" />
-                    <span>检测到当前项目字典中未收录的残留代号</span>
-                  </div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--accent)' }}>
-                    {result.leftoverTokens.join('、')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 4 }}>
-                    请检查顶部是否切换错了项目空间，或在「项目字典」中确认映射表。
-                  </div>
-                </div>
+                  {pendingLeftover.length > 0 && (
+                    <div className="leftover-box">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                        <AlertTriangle size={14} color="var(--accent)" />
+                        <span>检测到当前项目字典中未收录的残留代号（可直接点击上方红标处手动替换）</span>
+                      </div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--accent)' }}>
+                        {result.leftoverTokens.join('、')}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
+            {/* Single-Span Correction Inspector Bar */}
+            {rightMode === 'review' && activeMatch && (
+              <div className="restore-inspector" role="region" aria-label="单处替换纠偏面板">
+                <div className="restore-inspector-head">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--text)' }}>单处纠偏</span>
+                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+                      原文：{activeMatch.matchedText}
+                    </span>
+                    {activeMatch.reason && (
+                      <span style={{ fontSize: 11.5, color: 'var(--accent)' }}>
+                        {activeMatch.reason}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="关闭单处纠偏面板"
+                    onClick={() => setActiveMatchId(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                {/* Row 1: Quick accept / alias switch / keep original / reset */}
+                <div className="restore-inspector-row">
+                  {activeMatch.kind === 'fuzzy' && !activeMatch.accepted && (
+                    <button
+                      type="button"
+                      className="btn btn-accent btn-sm"
+                      onClick={() => {
+                        applyOverride(
+                          activeMatch.id,
+                          { accepted: true },
+                          `已补回「${activeMatch.matchedText}」→「${activeMatch.originalText}」`
+                        );
+                        setActiveMatchId(null);
+                      }}
+                    >
+                      <Check size={13} />
+                      确认补回「{activeMatch.originalText}」
+                    </button>
+                  )}
+
+                  {activeEntity && activeEntity.aliases.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          applyOverride(
+                            activeMatch.id,
+                            { accepted: true, customText: activeEntity.canonical },
+                            `已改用全称「${activeEntity.canonical}」`
+                          );
+                          setCustomInput(activeEntity.canonical);
+                        }}
+                      >
+                        全称：{activeEntity.canonical}
+                      </button>
+                      {activeEntity.aliases.map((al) => (
+                        <button
+                          key={al}
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            applyOverride(
+                              activeMatch.id,
+                              { accepted: true, customText: al },
+                              `已改用简称「${al}」`
+                            );
+                            setCustomInput(al);
+                          }}
+                        >
+                          改用简称：{al}
+                        </button>
+                      ))}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => {
+                      applyOverride(
+                        activeMatch.id,
+                        { accepted: false },
+                        `已保留原文「${activeMatch.matchedText}」不替换`
+                      );
+                      setActiveMatchId(null);
+                    }}
+                  >
+                    保留原样不替换
+                  </button>
+
+                  {acceptedOverrides[activeMatch.id] !== undefined && (
+                    <button
+                      type="button"
+                      className="btn btn-subtle btn-sm"
+                      onClick={() => {
+                        applyOverride(activeMatch.id, null, '已恢复默认自动还原');
+                        setActiveMatchId(null);
+                      }}
+                    >
+                      <RotateCcw size={12} />
+                      恢复默认
+                    </button>
+                  )}
+                </div>
+
+                {/* Row 2: Swap to another entity in this project */}
+                {project.entities.length > 0 && (
+                  <div className="restore-inspector-row">
+                    <span style={{ fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
+                      模型写串了？
+                    </span>
+                    <CustomSelect
+                      size="sm"
+                      placement="up"
+                      minWidth={200}
+                      maxWidth={280}
+                      ariaLabel="换成本项目其它实体"
+                      value=""
+                      options={swapEntityOptions}
+                      onChange={(chosenCanonical) => {
+                        if (!chosenCanonical) return;
+                        applyOverride(
+                          activeMatch.id,
+                          { accepted: true, customText: chosenCanonical },
+                          `已将「${activeMatch.matchedText}」更正为「${chosenCanonical}」`
+                        );
+                        setCustomInput(chosenCanonical);
+                        setActiveMatchId(null);
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Row 3: Custom free-text replacement */}
+                <form
+                  className="restore-inspector-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = customInput.trim();
+                    if (!clean) return;
+                    applyOverride(
+                      activeMatch.id,
+                      { accepted: true, customText: clean },
+                      `已将「${activeMatch.matchedText}」手动更正为「${clean}」`
+                    );
+                    setActiveMatchId(null);
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="input-field input-sm"
+                    style={{ flex: 1, minWidth: 140 }}
+                    placeholder="或直接输入任意替换文字…"
+                    value={customInput}
+                    onChange={(e) => setCustomInput(e.target.value)}
+                    aria-label="自定义替换文字"
+                  />
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={!customInput.trim()}>
+                    <Check size={13} />
+                    应用修改
+                  </button>
+                </form>
+              </div>
+            )}
+
             <div className="export-deck">
-              {pendingExportAction && unresolvedCount > 0 && (
+              {pendingExportAction && manualFinalDraft === null && unresolvedCount > 0 && (
                 <div className="leftover-box" style={{ marginTop: 0, marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, marginBottom: 6 }}>
                     <AlertTriangle size={14} color="var(--accent)" />
@@ -402,20 +765,20 @@ export function RestoreWorkbench({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!result.restoredText.trim()}
+                  disabled={!effectiveFinalText.trim()}
                   onClick={handleCopyRestored}
                 >
                   <Copy size={14} />
-                  复制还原结果
+                  {manualFinalDraft !== null ? '复制自定义终稿' : '复制还原结果'}
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  disabled={!result.restoredText.trim()}
+                  disabled={!effectiveFinalText.trim()}
                   onClick={handleDownloadRestoredMd}
                 >
                   <Download size={14} />
-                  导出还原 .md
+                  {manualFinalDraft !== null ? '导出终稿 .md' : '导出还原 .md'}
                 </button>
               </div>
               {feedback && (

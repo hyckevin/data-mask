@@ -1,5 +1,28 @@
 import { parseMoneyString, scaleMoneyText } from './masker';
-import type { EntityEntry, MoneyScaleConfig, RestoreMatch, RestoreResult } from './types';
+import type {
+  EntityEntry,
+  MoneyScaleConfig,
+  RestoreMatch,
+  RestoreOverride,
+  RestoreResult,
+} from './types';
+
+function resolveOverride(
+  raw: boolean | RestoreOverride | undefined,
+  defaultAccepted: boolean
+): { accepted: boolean; customText?: string; isCustomEdited: boolean } {
+  if (raw === undefined) {
+    return { accepted: defaultAccepted, customText: undefined, isCustomEdited: false };
+  }
+  if (typeof raw === 'boolean') {
+    return { accepted: raw, customText: undefined, isCustomEdited: false };
+  }
+  return {
+    accepted: raw.accepted,
+    customText: raw.customText,
+    isCustomEdited: raw.customText !== undefined,
+  };
+}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -96,7 +119,7 @@ export function analyzeRestore(
   rawInput: string,
   entities: EntityEntry[],
   moneyScale: MoneyScaleConfig,
-  acceptedOverrides: Record<string, boolean> = {}
+  acceptedOverrides: Record<string, boolean | RestoreOverride> = {}
 ): RestoreResult {
   const input = stripAntiDriftHeader(rawInput);
   const activeEntities = entities.filter((e) => e.enabled);
@@ -110,6 +133,8 @@ export function analyzeRestore(
     let idx = 0;
     while ((idx = input.indexOf(ph, idx)) !== -1) {
       const id = `rm_exact_${idx}_${idx + ph.length}`;
+      const ov = resolveOverride(acceptedOverrides[id], true);
+      const effectiveText = ov.accepted ? (ov.customText ?? ent.canonical) : ph;
       candidates.push({
         id,
         start: idx,
@@ -120,7 +145,9 @@ export function analyzeRestore(
         category: ent.category,
         placeholder: ph,
         kind: 'exact',
-        accepted: acceptedOverrides[id] ?? true,
+        accepted: ov.accepted,
+        effectiveText,
+        isCustomEdited: ov.isCustomEdited,
       });
       idx += ph.length;
     }
@@ -142,6 +169,8 @@ export function analyzeRestore(
           let idx = 0;
           while ((idx = input.indexOf(variant, idx)) !== -1) {
             const id = `rm_money_${idx}_${idx + variant.length}`;
+            const ov = resolveOverride(acceptedOverrides[id], true);
+            const effectiveText = ov.accepted ? (ov.customText ?? orig) : variant;
             candidates.push({
               id,
               start: idx,
@@ -152,7 +181,9 @@ export function analyzeRestore(
               category: 'money',
               placeholder: ent.placeholder,
               kind: 'money_scaled',
-              accepted: acceptedOverrides[id] ?? true,
+              accepted: ov.accepted,
+              effectiveText,
+              isCustomEdited: ov.isCustomEdited,
               reason: `按 ÷${moneyScale.factor} 还原等比缩放金额`,
             });
             idx += variant.length;
@@ -175,6 +206,8 @@ export function analyzeRestore(
         const start = m.index;
         const end = start + matchedText.length;
         const id = `rm_fuzzy_${start}_${end}_${seq++}`;
+        const ov = resolveOverride(acceptedOverrides[id], false);
+        const effectiveText = ov.accepted ? (ov.customText ?? ent.canonical) : matchedText;
         candidates.push({
           id,
           start,
@@ -185,7 +218,9 @@ export function analyzeRestore(
           category: ent.category,
           placeholder: ent.placeholder,
           kind: 'fuzzy',
-          accepted: acceptedOverrides[id] ?? false,
+          accepted: ov.accepted,
+          effectiveText,
+          isCustomEdited: ov.isCustomEdited,
           reason,
         });
       }
@@ -212,6 +247,8 @@ export function analyzeRestore(
       if (rawLabel === entLabel) continue;
       if (editDistance(rawLabel, entLabel) === 1) {
         const id = `rm_fuzzy_${start}_${end}_${seq++}`;
+        const ov = resolveOverride(acceptedOverrides[id], false);
+        const effectiveText = ov.accepted ? (ov.customText ?? ent.canonical) : bm[0];
         candidates.push({
           id,
           start,
@@ -222,7 +259,9 @@ export function analyzeRestore(
           category: ent.category,
           placeholder: ent.placeholder,
           kind: 'fuzzy',
-          accepted: acceptedOverrides[id] ?? false,
+          accepted: ov.accepted,
+          effectiveText,
+          isCustomEdited: ov.isCustomEdited,
           reason: `模型疑似写错单字（接近 ${ent.placeholder}）`,
         });
         break;
@@ -232,9 +271,10 @@ export function analyzeRestore(
 
   // Resolve overlaps: exact > money_scaled > fuzzy, then longer match first
   const KIND_RANK: Record<RestoreMatch['kind'], number> = {
-    exact: 3,
-    money_scaled: 2,
-    fuzzy: 1,
+    exact: 4,
+    money_scaled: 3,
+    fuzzy: 2,
+    leftover: 1,
   };
 
   candidates.sort((a, b) => {
@@ -251,24 +291,52 @@ export function analyzeRestore(
       acceptedMatches.push(c);
     }
   }
+
+  // Pass 4: Turn any remaining uncovered placeholder-like 【...】 tokens into interactive leftover matches
+  const leftoverRe =
+    /【(?:(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件|客户|机构|实体|地址|账号|日期)[^】\n]{1,10}|[\u4e00-\u9fa5]{2,4}[A-Z0-9]{1,3}[\u4e00-\u9fa5]{0,4})】/g;
+  let lm: RegExpExecArray | null;
+  while ((lm = leftoverRe.exec(input)) !== null) {
+    const start = lm.index;
+    const end = start + lm[0].length;
+    if (acceptedMatches.some((ex) => !(end <= ex.start || start >= ex.end))) continue;
+    const id = `rm_leftover_${start}_${end}`;
+    const ov = resolveOverride(acceptedOverrides[id], false);
+    const effectiveText = ov.accepted && ov.customText !== undefined ? ov.customText : lm[0];
+    acceptedMatches.push({
+      id,
+      start,
+      end,
+      matchedText: lm[0],
+      originalText: lm[0],
+      entityId: '',
+      category: 'org',
+      placeholder: lm[0],
+      kind: 'leftover',
+      accepted: ov.accepted,
+      effectiveText,
+      isCustomEdited: ov.isCustomEdited,
+      reason: '当前项目字典中未收录此代号，可点击手动指定替换内容',
+    });
+  }
+
   acceptedMatches.sort((a, b) => a.start - b.start);
 
-  // Build restored text using only matches where match.accepted === true
+  // Build restored text using each match's effectiveText
   let restoredText = '';
   let cursor = 0;
   for (const m of acceptedMatches) {
-    restoredText += input.slice(cursor, m.start) + (m.accepted ? m.originalText : m.matchedText);
+    restoredText += input.slice(cursor, m.start) + m.effectiveText;
     cursor = m.end;
   }
   restoredText += input.slice(cursor);
 
-  // Detect any leftover placeholder-like tokens not resolved (including deformed suffixes or unknown codes)
+  // Collect unresolved leftover tokens (not double-counting unaccepted fuzzy matches)
   const leftoverSet = new Set<string>();
-  const leftoverRe =
-    /【(?:(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件|客户|机构|实体|地址|账号|日期)[^】\n]{1,10}|[\u4e00-\u9fa5]{2,4}[A-Z0-9]{1,3}[\u4e00-\u9fa5]{0,4})】/g;
-  let lm: RegExpExecArray | null;
-  while ((lm = leftoverRe.exec(restoredText)) !== null) {
-    leftoverSet.add(lm[0]);
+  for (const m of acceptedMatches) {
+    if (m.kind === 'leftover' && !m.accepted) {
+      leftoverSet.add(m.matchedText);
+    }
   }
 
   return {

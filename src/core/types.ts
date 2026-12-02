@@ -82,7 +82,13 @@ export interface RawDetection {
   confidence: number;
 }
 
-export type RestoreMatchKind = 'exact' | 'fuzzy' | 'money_scaled';
+export type RestoreMatchKind = 'exact' | 'fuzzy' | 'money_scaled' | 'leftover';
+
+export interface RestoreOverride {
+  accepted: boolean;
+  /** Optional custom replacement text chosen by the user (another entity, alias, or free text) */
+  customText?: string;
+}
 
 export interface RestoreMatch {
   id: string;
@@ -95,6 +101,10 @@ export interface RestoreMatch {
   placeholder: string;
   kind: RestoreMatchKind;
   accepted: boolean;
+  /** Effective output text after applying accepted / customText */
+  effectiveText: string;
+  /** True when user manually edited or swapped this span's replacement */
+  isCustomEdited?: boolean;
   reason?: string;
 }
 

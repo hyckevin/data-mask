@@ -1704,10 +1704,96 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
 /* ==================== Restore View Highlights ==================== */
 .restore-exact {
   background: var(--trust-soft);
+  border: 0;
   border-bottom: 1.5px solid var(--trust);
   color: var(--text);
   padding: 2px 5px;
   border-radius: 3px;
+  font: inherit;
+}
+
+.restore-exact.interactive {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+
+.restore-exact.interactive:hover,
+.restore-exact.selected {
+  box-shadow: 0 0 0 1.5px var(--trust);
+}
+
+.restore-exact.custom-edited,
+.restore-fuzzy.custom-edited {
+  background: rgba(154, 146, 224, 0.16);
+  border-color: var(--ent-proj);
+  border-bottom-color: var(--ent-proj);
+}
+
+.restore-exact.rejected {
+  background: var(--bg-recess);
+  border-bottom: 1.5px dashed var(--text-3);
+  color: var(--text-3);
+}
+
+.restore-edited-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ent-proj);
+}
+
+.restore-edited-tag.muted {
+  color: var(--text-3);
+}
+
+.restore-leftover {
+  background: var(--danger-soft);
+  border: 1px dashed var(--danger);
+  color: var(--text);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restore-leftover.resolved {
+  background: rgba(154, 146, 224, 0.16);
+  border-style: solid;
+  border-color: var(--ent-proj);
+}
+
+.restore-fuzzy.selected,
+.restore-leftover.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.restore-inspector {
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-recess);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.restore-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.restore-inspector-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .restore-fuzzy {

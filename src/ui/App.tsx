@@ -27,6 +27,7 @@ import type {
   EntityEntry,
   ParsedDocument,
   ProjectWorkspace,
+  RestoreOverride,
   ReusableGlossaryEntry,
 } from '../core/types';
 import { AiModelPanel } from './AiModelPanel';
@@ -184,7 +185,7 @@ export function App() {
     return initialSession?.llmTextByProject || {};
   });
   const [restoreOverridesByProject, setRestoreOverridesByProject] = useState<
-    Record<string, Record<string, boolean>>
+    Record<string, Record<string, RestoreOverride>>
   >({});
   // Per-project 20-step entity undo stack
   const [undoStackByProject, setUndoStackByProject] = useState<Record<string, EntityEntry[][]>>({});
@@ -344,7 +345,7 @@ export function App() {
     setLlmTextByProject((prev) => ({ ...prev, [activeProject.id]: val }));
   };
 
-  const setActiveRestoreOverrides = (next: Record<string, boolean>) => {
+  const setActiveRestoreOverrides = (next: Record<string, RestoreOverride>) => {
     setRestoreOverridesByProject((prev) => ({ ...prev, [activeProject.id]: next }));
   };
 
@@ -356,8 +357,9 @@ export function App() {
       activeProject.moneyScale,
       activeRestoreOverrides
     );
-    const unacceptedFuzzy = res.matches.filter((m) => m.kind === 'fuzzy' && !m.accepted).length;
-    return unacceptedFuzzy + res.leftoverTokens.length;
+    return res.matches.filter(
+      (m) => (m.kind === 'fuzzy' || m.kind === 'leftover') && !m.accepted
+    ).length;
   }, [activeLlmText, activeProject, activeRestoreOverrides]);
 
   const updateActiveProject = (next: ProjectWorkspace, opts?: { skipUndo?: boolean }) => {
