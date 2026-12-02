@@ -22,6 +22,7 @@ import { getModelOption, localAiEngine } from '../core/aiEngine';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
 import {
+  buildAntiDriftHeader,
   buildMaskedSpans,
   countEntityOccurrences,
   maskText,
@@ -30,7 +31,12 @@ import {
   scaleMoneyText,
 } from '../core/masker';
 import { CATEGORY_META } from '../core/types';
-import { maskXlsxBuffer } from '../core/xlsxProcessor';
+import {
+  getSkippedExcelColumnIndices,
+  maskExcelSheetsToText,
+  maskXlsxBuffer,
+  scaleExcelCellValue,
+} from '../core/xlsxProcessor';
 import type {
   AiEngineState,
   EntityCategory,
@@ -52,6 +58,7 @@ interface MaskWorkbenchProps {
   onChangeText: (text: string) => void;
   onLoadDemo: () => void;
   onAddManualEntity: (term: string, category: EntityCategory) => void;
+  onAddAliasToEntity: (entityId: string, alias: string) => void;
   onPromoteToGlossary: (entity: EntityEntry) => void;
   onRunAiScan: () => void;
   onOpenAiPanel: () => void;
@@ -82,6 +89,7 @@ export function MaskWorkbench({
   onChangeText,
   onLoadDemo,
   onAddManualEntity,
+  onAddAliasToEntity,
   onPromoteToGlossary,
   onRunAiScan,
   onOpenAiPanel,
@@ -97,6 +105,11 @@ export function MaskWorkbench({
   const [manualCat, setManualCat] = useState<EntityCategory>('org');
   const [scaleExcelNums, setScaleExcelNums] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
+  const [pendingAliasChoice, setPendingAliasChoice] = useState<{
+    term: string;
+    category: EntityCategory;
+    target: EntityEntry;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -113,13 +126,56 @@ export function MaskWorkbench({
 
   const occurrences = useMemo(() => countEntityOccurrences(spans), [spans]);
 
-  const { maskedText } = useMemo(
-    () =>
-      maskText(text, project.entities, project.moneyScale, {
-        includeHeader: project.antiDriftHeader,
-      }),
-    [text, project.entities, project.moneyScale, project.antiDriftHeader]
-  );
+  const { maskedText, excelScaledPreviewCount } = useMemo(() => {
+    if (doc?.kind === 'xlsx' && doc.sheets && doc.sheets.length > 0) {
+      const { maskedBody, usedEntityIds, scaledCells } = maskExcelSheetsToText(
+        doc.sheets,
+        project.entities,
+        project.moneyScale,
+        scaleExcelNums
+      );
+      const header = project.antiDriftHeader
+        ? buildAntiDriftHeader(project.entities, project.moneyScale, usedEntityIds)
+        : '';
+      return {
+        maskedText: header + maskedBody,
+        excelScaledPreviewCount: scaledCells,
+      };
+    }
+    const res = maskText(text, project.entities, project.moneyScale, {
+      includeHeader: project.antiDriftHeader,
+    });
+    return {
+      maskedText: res.maskedText,
+      excelScaledPreviewCount: 0,
+    };
+  }, [doc, text, project.entities, project.moneyScale, project.antiDriftHeader, scaleExcelNums]);
+
+  const findRelatedEntityForAlias = (term: string, category: EntityCategory): EntityEntry | null => {
+    const clean = term.trim();
+    if (clean.length < 2) return null;
+    for (const ent of project.entities) {
+      if (ent.canonical === clean || ent.aliases.includes(clean)) return null;
+    }
+    return (
+      project.entities.find((ent) => {
+        if (ent.category !== category && !(category === 'org' && ent.category === 'org')) return false;
+        return ent.canonical.includes(clean) || clean.includes(ent.canonical);
+      }) || null
+    );
+  };
+
+  const requestAddEntity = (term: string, category: EntityCategory) => {
+    const clean = term.trim();
+    if (!clean) return;
+    const related = findRelatedEntityForAlias(clean, category);
+    if (related) {
+      setPendingAliasChoice({ term: clean, category, target: related });
+      return;
+    }
+    onAddManualEntity(clean, category);
+    showNotice('ok', `已将「${clean}」标为${CATEGORY_META[category].shortLabel}`);
+  };
 
   const filteredEntities = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -583,29 +639,51 @@ export function MaskWorkbench({
                   <div className="sheet-table-wrap">
                     <table className="sheet-table">
                       <tbody>
-                        {doc.sheets[activeSheetIdx]?.rows.map((row, rIdx) => (
-                          <tr key={rIdx}>
-                            {row.map((cell, cIdx) => {
-                              const cellSpans = buildMaskedSpans(
-                                cell,
-                                project.entities,
-                                project.moneyScale
-                              );
-                              return (
-                                <td key={cIdx}>
-                                  {cellSpans.length > 0 ? (
-                                    <span className={`ent-mark ent-${cellSpans[0].category}`}>
-                                      {cell}
-                                      <span className="ent-mark-tag">{cellSpans[0].replacement}</span>
-                                    </span>
-                                  ) : (
-                                    cell
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
+                        {(() => {
+                          const sheetRows = doc.sheets[activeSheetIdx]?.rows || [];
+                          const skippedCols = getSkippedExcelColumnIndices(sheetRows);
+                          return sheetRows.map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {row.map((cell, cIdx) => {
+                                const cellSpans = buildMaskedSpans(
+                                  cell,
+                                  project.entities,
+                                  project.moneyScale
+                                );
+                                if (cellSpans.length > 0) {
+                                  return (
+                                    <td key={cIdx}>
+                                      <span className={`ent-mark ent-${cellSpans[0].category}`}>
+                                        {cell}
+                                        <span className="ent-mark-tag">{cellSpans[0].replacement}</span>
+                                      </span>
+                                    </td>
+                                  );
+                                }
+                                const scaledCell = scaleExcelCellValue(
+                                  cell,
+                                  rIdx,
+                                  cIdx,
+                                  skippedCols,
+                                  project.moneyScale,
+                                  scaleExcelNums
+                                );
+                                return (
+                                  <td key={cIdx}>
+                                    {scaledCell.scaled ? (
+                                      <span className="ent-mark ent-money" title={`原始数值 ${cell}，已按 ×${project.moneyScale.factor} 等比缩放`}>
+                                        {cell}
+                                        <span className="ent-mark-tag">{scaledCell.value}</span>
+                                      </span>
+                                    ) : (
+                                      cell
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ));
+                        })()}
                       </tbody>
                     </table>
                   </div>
@@ -616,8 +694,13 @@ export function MaskWorkbench({
                 </pre>
               ) : (
                 <>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-3)', marginBottom: 14 }}>
-                    提示：点击任意高亮词可暂停脱敏；鼠标划选任意未标文字即可手动补标。
+                  <div style={{ fontSize: 12.5, color: 'var(--text-3)', marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span>提示：点击任意高亮词可暂停脱敏；鼠标划选任意未标文字即可手动补标。</span>
+                    {!aiState.verified && (
+                      <span style={{ color: 'var(--text-2)' }}>
+                        当前为基础规则模式（覆盖号段、金额与常规机构）；如需自动抓取裸人名与隐蔽简称，可点右上角「本地中文 AI」补扫或手动划词。
+                      </span>
+                    )}
                   </div>
                   <div className="doc-prose">{renderHighlightedText()}</div>
                 </>
@@ -626,7 +709,7 @@ export function MaskWorkbench({
               {selectedText && viewMode === 'review' && (
                 <div className="sel-bar">
                   <span className="sel-bar-term">补标：「{selectedText}」</span>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     {CATEGORIES.map((cat) => (
                       <button
                         key={cat}
@@ -634,15 +717,26 @@ export function MaskWorkbench({
                         className="btn btn-ghost btn-sm"
                         style={{ borderColor: CATEGORY_META[cat].colorVar }}
                         onClick={() => {
-                          onAddManualEntity(selectedText, cat);
+                          requestAddEntity(selectedText, cat);
                           setSelectedText('');
                           window.getSelection()?.removeAllRanges();
-                          showNotice('ok', `已将「${selectedText}」标为${CATEGORY_META[cat].shortLabel}`);
                         }}
                       >
                         + {CATEGORY_META[cat].shortLabel}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="关闭补标栏"
+                      aria-label="关闭补标栏"
+                      onClick={() => {
+                        setSelectedText('');
+                        window.getSelection()?.removeAllRanges();
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
                   </div>
                 </div>
               )}
@@ -841,14 +935,56 @@ export function MaskWorkbench({
               )}
             </div>
 
+            {pendingAliasChoice && (
+              <div className="merge-bar" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+                <span>
+                  检测到「<strong>{pendingAliasChoice.term}</strong>」与已有「{pendingAliasChoice.target.canonical}（{pendingAliasChoice.target.placeholder}）」重合，是否直接作为别名合并（防拆词截断）？
+                </span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    onClick={() => {
+                      onAddAliasToEntity(pendingAliasChoice.target.id, pendingAliasChoice.term);
+                      showNotice(
+                        'ok',
+                        `已将「${pendingAliasChoice.term}」合并为 ${pendingAliasChoice.target.placeholder} 的别名`
+                      );
+                      setPendingAliasChoice(null);
+                    }}
+                  >
+                    <GitMerge size={13} />
+                    合并为同一代号（推荐）
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      onAddManualEntity(pendingAliasChoice.term, pendingAliasChoice.category);
+                      showNotice('ok', `已将「${pendingAliasChoice.term}」作为独立词条加入`);
+                      setPendingAliasChoice(null);
+                    }}
+                  >
+                    仍作为独立词条
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => setPendingAliasChoice(null)}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Quick Manual Add with Custom Select */}
             <form
               className="manual-add-bar"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!manualTerm.trim()) return;
-                onAddManualEntity(manualTerm.trim(), manualCat);
-                showNotice('ok', `已将「${manualTerm.trim()}」加入本项目字典`);
+                requestAddEntity(manualTerm.trim(), manualCat);
                 setManualTerm('');
               }}
             >
@@ -939,7 +1075,13 @@ export function MaskWorkbench({
                       checked={scaleExcelNums}
                       onChange={(e) => setScaleExcelNums(e.target.checked)}
                     />
-                    <span>同步缩放 Excel 数值列（跳过表头年份/序号，保公式）</span>
+                    <span>
+                      同步缩放 Excel 数值列（跳过表头年份/序号，保公式
+                      {scaleExcelNums && excelScaledPreviewCount > 0
+                        ? ` · 当前已缩放 ${excelScaledPreviewCount} 格`
+                        : ''}
+                      ）
+                    </span>
                   </label>
                 </div>
               )}

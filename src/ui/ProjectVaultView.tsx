@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   BookmarkPlus,
@@ -65,6 +65,10 @@ export function ProjectVaultView({
 }: ProjectVaultViewProps) {
   const [newProjName, setNewProjName] = useState('');
   const [renameVal, setRenameVal] = useState(activeProject.name);
+
+  useEffect(() => {
+    setRenameVal(activeProject.name);
+  }, [activeProject.id, activeProject.name]);
   const [exportPass, setExportPass] = useState('');
   const [importPass, setImportPass] = useState('');
   const [pendingVaultJson, setPendingVaultJson] = useState<string | null>(null);
@@ -85,7 +89,8 @@ export function ProjectVaultView({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${activeProject.name.replace(/[^\w\u4e00-\u9fa5-]/g, '_')}.dmvault`;
+      const safeBase = activeProject.name.replace(/[^\w\u4e00-\u9fa5-]/g, '_').replace(/^_+|_+$/g, '') || 'data-mask-project';
+      a.download = `${safeBase}_加密备份.dmvault`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportPass('');
@@ -176,6 +181,7 @@ export function ProjectVaultView({
               />
               <button type="submit" className="btn btn-ghost btn-sm" title="新建隔离项目">
                 <FolderPlus size={14} />
+                新建
               </button>
             </form>
           </div>
@@ -242,10 +248,11 @@ export function ProjectVaultView({
                   type="button"
                   className="btn btn-ghost btn-sm"
                   disabled={glossary.length === 0}
+                  title="明文导出常用词条列表（仅含名称与别名，不含项目代号映射）"
                   onClick={handleExportGlossary}
                 >
                   <Download size={13} />
-                  导出 JSON
+                  导出明文词库 (.json)
                 </button>
                 <input
                   ref={glossaryImportRef}

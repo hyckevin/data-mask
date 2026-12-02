@@ -258,13 +258,19 @@ export function buildMaskedSpans(
   return accepted.sort((a, b) => a.start - b.start);
 }
 
-/** Build anti-drift LLM prompt instruction header */
+/** Build anti-drift LLM prompt instruction header (scoped to actually-used tokens when provided) */
 export function buildAntiDriftHeader(
   entities: EntityEntry[],
-  moneyScale: MoneyScaleConfig
+  moneyScale: MoneyScaleConfig,
+  usedEntityIds?: Set<string>
 ): string {
   const activeTokens = entities
-    .filter((e) => e.enabled && !(e.category === 'money' && moneyScale.enabled && parseMoneyString(e.canonical)))
+    .filter(
+      (e) =>
+        e.enabled &&
+        (!usedEntityIds || usedEntityIds.has(e.id)) &&
+        !(e.category === 'money' && moneyScale.enabled && parseMoneyString(e.canonical))
+    )
     .map((e) => e.placeholder);
   const uniqueTokens = [...new Set(activeTokens)].slice(0, 18);
   const tokenLine =
@@ -298,8 +304,9 @@ export function maskText(
   }
   out += text.slice(cursor);
 
+  const usedIds = new Set(spans.map((s) => s.entityId));
   const maskedText = options.includeHeader
-    ? buildAntiDriftHeader(entities, moneyScale) + out
+    ? buildAntiDriftHeader(entities, moneyScale, usedIds) + out
     : out;
 
   return { maskedText, spans };

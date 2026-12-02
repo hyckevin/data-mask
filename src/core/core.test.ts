@@ -22,7 +22,12 @@ import {
   importEncryptedVault,
   mergeEntitiesIntoGlossary,
 } from './storage';
-import { maskXlsxBuffer, parseXlsx, restoreXlsxBuffer } from './xlsxProcessor';
+import {
+  maskExcelSheetsToText,
+  maskXlsxBuffer,
+  parseXlsx,
+  restoreXlsxBuffer,
+} from './xlsxProcessor';
 
 async function buildSplitRunDocx(): Promise<ArrayBuffer> {
   const zip = new JSZip();
@@ -371,5 +376,76 @@ describe('data-mask core engine', () => {
     const truncOut = '{"org": [{"name": "红杉资本"}, "高盛"], "person": ["周明轩"';
     const truncVerified = extractValidatedLlmDetections(chunk, 0, truncOut);
     expect(truncVerified.map((v) => v.text).sort()).toEqual(['周明轩', '红杉资本', '高盛']);
+  });
+
+  it('P0/P1 regression: scales Excel preview text, protects 18-char X IDs, strips prepositions, filters ghost header tokens, and catches typo/suffixed restore tokens', () => {
+    // 1. Excel preview scaling parity (#9)
+    const excelRes = maskExcelSheetsToText(
+      [
+        {
+          name: '预算表',
+          totalRows: 3,
+          totalCols: 3,
+          rows: [
+            ['序号', '年份', '预算金额(万)'],
+            ['1', '2025', '1280'],
+            ['2', '2025', '640'],
+          ],
+        },
+      ],
+      [],
+      { enabled: true, factor: 1.5 },
+      true
+    );
+    expect(excelRes.scaledCells).toBe(2);
+    expect(excelRes.maskedBody).toContain('1 | 2025 | 1920');
+    expect(excelRes.maskedBody).toContain('2 | 2025 | 960');
+    expect(excelRes.maskedBody).not.toContain('1280');
+
+    // 2. 18-char ID with trailing X (even synthetic checksum), preposition stripping, VC/bank/mid-sentence honorifics & org stem (#5, #6)
+    const sample =
+      '华星智造科技有限公司位于北京市朝阳区建国门外大街1号国贸大厦A座28层，来自金杜律师事务所的李律师审查后请与陈总沟通。华星智造与红杉资本在招商银行北京分行营业部开户，证件号31011519900512345X与11010519880715321X。';
+    const hits = detectLayer1(sample);
+    const texts = hits.map((h) => h.text);
+    expect(texts).toContain('31011519900512345X');
+    expect(texts).toContain('11010519880715321X');
+    expect(texts).not.toContain('31011519900512345');
+    expect(texts).toContain('北京市朝阳区建国门外大街1号国贸大厦A座28层');
+    expect(texts).toContain('金杜律师事务所');
+    expect(texts).toContain('红杉资本');
+    expect(texts).toContain('招商银行北京分行营业部');
+    expect(texts).toContain('陈总');
+    expect(texts).toContain('李律师');
+    expect(texts).toContain('华星智造');
+
+    const entities = syncDetectionsToEntities(hits, []);
+    const huaxing = entities.find((e) => e.canonical === '华星智造科技有限公司');
+    expect(huaxing?.aliases).toContain('华星智造');
+
+    // 3. Anti-drift header excludes 0-occurrence ghost tokens (#12)
+    const { maskedText } = maskText('仅提及红杉资本。', entities, { enabled: true, factor: 1.5 }, { includeHeader: true });
+    const redShan = entities.find((e) => e.canonical === '红杉资本')!;
+    const jinDu = entities.find((e) => e.canonical === '金杜律师事务所')!;
+    expect(maskedText).toContain(redShan.placeholder);
+    expect(maskedText).not.toContain(jinDu.placeholder);
+
+    // 4. Restore catches suffixed & single-char typo placeholders + leftover unknown tokens (#13)
+    const restoreEntities = syncDetectionsToEntities(
+      [
+        { start: 0, end: 10, text: '华星智造科技有限公司', category: 'org', source: 'manual', confidence: 1 },
+        { start: 11, end: 29, text: '31011519900512345X', category: 'contact', source: 'rule', confidence: 1 },
+      ],
+      []
+    );
+    const llmReply =
+      '建议【公司A集团】核验【联络1号】及【联洛1】的身份信息，另附未知【客户X9】。';
+    const restoreRes = analyzeRestore(llmReply, restoreEntities, { enabled: false, factor: 1.5 });
+    expect(restoreRes.fuzzyCount).toBe(3);
+    expect(restoreRes.leftoverTokens).toContain('【客户X9】');
+    const allOverrides: Record<string, boolean> = {};
+    for (const m of restoreRes.matches) allOverrides[m.id] = true;
+    const afterAccept = analyzeRestore(llmReply, restoreEntities, { enabled: false, factor: 1.5 }, allOverrides);
+    expect(afterAccept.restoredText).toContain('华星智造科技有限公司');
+    expect(afterAccept.restoredText).toContain('31011519900512345X');
   });
 });

@@ -33,6 +33,106 @@ function parseCellRef(ref: string): { col: number; row: number } | null {
 
 const SKIP_COLUMN_HEADER_RE = /^(?:序号|编号|年份|年度|月份|日期|排名|次序|ID|No\.?|Year|Month)$/i;
 
+/** Detect 0-based column indices whose first-row header indicates non-financial index/year columns (from parsed preview rows) */
+export function getSkippedExcelColumnIndices(rows: string[][]): Set<number> {
+  const skipped = new Set<number>();
+  const firstRow = rows[0];
+  if (!firstRow) return skipped;
+  for (let colIdx = 0; colIdx < firstRow.length; colIdx++) {
+    if (SKIP_COLUMN_HEADER_RE.test((firstRow[colIdx] || '').trim())) {
+      skipped.add(colIdx);
+    }
+  }
+  return skipped;
+}
+
+/** Round scaled raw Excel numeric value cleanly without ugly floating point noise */
+function cleanNumericScale(val: number): string {
+  const rounded = Math.round(val * 1e6) / 1e6;
+  return String(rounded);
+}
+
+/** Scale a pure numeric cell string for Excel preview / copy when numeric scaling is enabled */
+export function scaleExcelCellValue(
+  cell: string,
+  rowIdx: number,
+  colIdx: number,
+  skippedCols: Set<number>,
+  moneyScale: MoneyScaleConfig,
+  scaleRawNumericCells: boolean
+): { scaled: boolean; value: string } {
+  if (!scaleRawNumericCells || !moneyScale.enabled || !(moneyScale.factor > 0)) {
+    return { scaled: false, value: cell };
+  }
+  if (rowIdx === 0 || skippedCols.has(colIdx)) {
+    return { scaled: false, value: cell };
+  }
+  const trimmed = cell.trim();
+  if (!trimmed || !/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    return { scaled: false, value: cell };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num === 0) {
+    return { scaled: false, value: cell };
+  }
+  return { scaled: true, value: cleanNumericScale(num * moneyScale.factor) };
+}
+
+/** Build masked plain-text representation for parsed Excel sheets with optional numeric column scaling */
+export function maskExcelSheetsToText(
+  sheets: SheetPreview[],
+  entities: EntityEntry[],
+  moneyScale: MoneyScaleConfig,
+  scaleRawNumericCells: boolean
+): { maskedBody: string; usedEntityIds: Set<string>; scaledCells: number } {
+  const usedEntityIds = new Set<string>();
+  let scaledCells = 0;
+  const lines: string[] = [];
+
+  for (const sheet of sheets) {
+    lines.push(`### 工作表：${sheet.name}`);
+    const skippedCols = getSkippedExcelColumnIndices(sheet.rows);
+    for (let rIdx = 0; rIdx < sheet.rows.length; rIdx++) {
+      const row = sheet.rows[rIdx];
+      const outRow = row.map((cell, cIdx) => {
+        const spans = buildMaskedSpans(cell, entities, moneyScale);
+        if (spans.length > 0) {
+          let out = '';
+          let cursor = 0;
+          for (const sp of spans) {
+            usedEntityIds.add(sp.entityId);
+            out += cell.slice(cursor, sp.start) + sp.replacement;
+            cursor = sp.end;
+          }
+          out += cell.slice(cursor);
+          return out;
+        }
+        const scaledRes = scaleExcelCellValue(
+          cell,
+          rIdx,
+          cIdx,
+          skippedCols,
+          moneyScale,
+          scaleRawNumericCells
+        );
+        if (scaledRes.scaled) {
+          scaledCells += 1;
+          return scaledRes.value;
+        }
+        return cell;
+      });
+      lines.push(outRow.join(' | '));
+    }
+    lines.push('');
+  }
+
+  return {
+    maskedBody: lines.join('\n').trim(),
+    usedEntityIds,
+    scaledCells,
+  };
+}
+
 /** Detect 0-based column indices whose first-row header indicates non-financial index/year columns */
 function detectSkippedColumns(sDoc: Document, sharedStrings: string[]): Set<number> {
   const skipped = new Set<number>();
@@ -59,12 +159,6 @@ function detectSkippedColumns(sDoc: Document, sharedStrings: string[]): Set<numb
     }
   }
   return skipped;
-}
-
-/** Round scaled raw Excel numeric value cleanly without ugly floating point noise */
-function cleanNumericScale(val: number): string {
-  const rounded = Math.round(val * 1e6) / 1e6;
-  return String(rounded);
 }
 
 /** Parse .xlsx ArrayBuffer locally, extracting sheet preview tables and combined text */

@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Moon, Sparkles, Sun } from 'lucide-react';
 import { BrandIcon } from './BrandIcon';
 
 interface HomePageProps {
   onEnterWorkbench: () => void;
   onLaunchDemo: () => void;
   isOnline: boolean;
+  theme: 'dark' | 'daylight';
+  onToggleTheme: () => void;
 }
 
 const DEMO_ENTITIES = [
@@ -66,11 +68,11 @@ const FAQS = [
   },
   {
     q: '换电脑怎么办？本地字典会丢吗？',
-    a: '映射表按项目隔离保存在浏览器本地数据库中。你可以随时设置密码导出 AES-256-GCM 加密备份文件（.dmvault），在新设备用同一密码本地解密恢复，也可一键彻底清空本机数据。',
+    a: '映射表按项目隔离保存在你的浏览器本地保险箱中（文档原文关闭标签页即自动销毁，不留硬盘痕迹）。换设备时可设置密码导出一份加密备份文件（.dmvault），在新电脑输入同一密码即可恢复，也可随时一键清空本机数据。',
   },
 ];
 
-export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline }: HomePageProps) {
+export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onToggleTheme }: HomePageProps) {
   const [deckMode, setDeckMode] = useState<'mask' | 'restore'>('mask');
   const [scaleOn, setScaleOn] = useState(true);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -102,6 +104,15 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline }: HomePageP
             <span className="status-dot" />
             <span>{isOnline ? '纯本地 · 0 KB 出网' : '已断网运行'}</span>
           </div>
+          <button
+            type="button"
+            className="icon-btn"
+            title={theme === 'daylight' ? '切换至暗室深色主题' : '切换至晴空浅色主题'}
+            aria-label={theme === 'daylight' ? '切换至深色主题' : '切换至浅色主题'}
+            onClick={onToggleTheme}
+          >
+            {theme === 'daylight' ? <Moon size={15} /> : <Sun size={15} />}
+          </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={onEnterWorkbench}>
             进入工作台
           </button>

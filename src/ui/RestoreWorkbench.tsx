@@ -19,6 +19,8 @@ interface RestoreWorkbenchProps {
   project: ProjectWorkspace;
   llmText: string;
   onChangeLlmText: (val: string) => void;
+  acceptedOverrides: Record<string, boolean>;
+  onChangeAcceptedOverrides: (next: Record<string, boolean>) => void;
 }
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -34,10 +36,12 @@ export function RestoreWorkbench({
   project,
   llmText,
   onChangeLlmText,
+  acceptedOverrides,
+  onChangeAcceptedOverrides,
 }: RestoreWorkbenchProps) {
-  const [acceptedOverrides, setAcceptedOverrides] = useState<Record<string, boolean>>({});
   const [includeFuzzyOnFile, setIncludeFuzzyOnFile] = useState(true);
   const [unscaleExcelNums, setUnscaleExcelNums] = useState(true);
+  const [pendingExportAction, setPendingExportAction] = useState<'copy' | 'download' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -53,8 +57,11 @@ export function RestoreWorkbench({
     [result.matches]
   );
 
+  const unresolvedCount = pendingFuzzy.length + result.leftoverTokens.length;
+
   const toggleMatch = (id: string, currentAccepted: boolean) => {
-    setAcceptedOverrides((prev) => ({ ...prev, [id]: !currentAccepted }));
+    onChangeAcceptedOverrides({ ...acceptedOverrides, [id]: !currentAccepted });
+    setPendingExportAction(null);
   };
 
   const acceptAllFuzzy = () => {
@@ -62,12 +69,14 @@ export function RestoreWorkbench({
     for (const m of result.matches) {
       if (m.kind === 'fuzzy') next[m.id] = true;
     }
-    setAcceptedOverrides(next);
+    onChangeAcceptedOverrides(next);
+    setPendingExportAction(null);
     setFeedback({ kind: 'ok', text: `已一键补回全部 ${result.fuzzyCount} 处疑似变形代号` });
   };
 
-  const handleCopyRestored = async () => {
+  const executeCopyRestored = async () => {
     if (!result.restoredText.trim()) return;
+    setPendingExportAction(null);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(result.restoredText);
@@ -78,11 +87,30 @@ export function RestoreWorkbench({
     }
   };
 
-  const handleDownloadRestoredMd = () => {
+  const executeDownloadRestoredMd = () => {
     if (!result.restoredText.trim()) return;
+    setPendingExportAction(null);
     const blob = new Blob([result.restoredText], { type: 'text/markdown;charset=utf-8' });
     downloadBlob(blob, `${project.name}_已还原.md`);
     setFeedback({ kind: 'ok', text: '已导出还原后的 Markdown 文档' });
+  };
+
+  const handleCopyRestored = async () => {
+    if (!result.restoredText.trim()) return;
+    if (unresolvedCount > 0) {
+      setPendingExportAction('copy');
+      return;
+    }
+    await executeCopyRestored();
+  };
+
+  const handleDownloadRestoredMd = () => {
+    if (!result.restoredText.trim()) return;
+    if (unresolvedCount > 0) {
+      setPendingExportAction('download');
+      return;
+    }
+    executeDownloadRestoredMd();
   };
 
   const handleRestoreOfficeFile = async (file: File) => {
@@ -213,7 +241,8 @@ export function RestoreWorkbench({
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 onChangeLlmText(DEMO_LLM_REPLY);
-                setAcceptedOverrides({});
+                onChangeAcceptedOverrides({});
+                setPendingExportAction(null);
                 setFeedback({
                   kind: 'warn',
                   text: '已载入模拟大模型回复（含 3 处故意写歪的代号：公司 A / [公司B] / A项目，可在右侧标黄处单击补回）',
@@ -229,7 +258,8 @@ export function RestoreWorkbench({
                 className="btn btn-subtle btn-sm"
                 onClick={() => {
                   onChangeLlmText('');
-                  setAcceptedOverrides({});
+                  onChangeAcceptedOverrides({});
+                  setPendingExportAction(null);
                   setFeedback(null);
                 }}
               >
@@ -281,7 +311,8 @@ export function RestoreWorkbench({
                 value={llmText}
                 onChange={(e) => {
                   onChangeLlmText(e.target.value);
-                  setAcceptedOverrides({});
+                  onChangeAcceptedOverrides({});
+                  setPendingExportAction(null);
                 }}
                 placeholder="把 ChatGPT / Claude / Gemini / Kimi 返回的文字或 Markdown 表格粘贴到这里，右侧实时高亮还原结果……"
               />
@@ -331,6 +362,42 @@ export function RestoreWorkbench({
             </div>
 
             <div className="export-deck">
+              {pendingExportAction && unresolvedCount > 0 && (
+                <div className="leftover-box" style={{ marginTop: 0, marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, marginBottom: 6 }}>
+                    <AlertTriangle size={14} color="var(--accent)" />
+                    <span>
+                      仍有 {unresolvedCount} 处未处理的变形或残留代号，直接{pendingExportAction === 'copy' ? '复制' : '导出'}可能带着代号外发
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {pendingFuzzy.length > 0 && (
+                      <button type="button" className="btn btn-accent btn-sm" onClick={acceptAllFuzzy}>
+                        <CheckCheck size={13} />
+                        一键补回变形
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        pendingExportAction === 'copy'
+                          ? void executeCopyRestored()
+                          : executeDownloadRestoredMd()
+                      }
+                    >
+                      我已核对，仍要{pendingExportAction === 'copy' ? '复制' : '导出'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-subtle btn-sm"
+                      onClick={() => setPendingExportAction(null)}
+                    >
+                      返回检查
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="export-btn-row">
                 <button
                   type="button"

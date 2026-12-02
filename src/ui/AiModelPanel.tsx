@@ -141,11 +141,9 @@ export function AiModelPanel({
                       }}
                     >
                       {aiState.webgpuAvailable === true
-                        ? aiState.webgpuF16
-                          ? '本机已支持 WebGPU (FP16)'
-                          : '本机已支持 WebGPU'
+                        ? '本机显卡已支持硬件加速'
                         : aiState.webgpuAvailable === false
-                        ? '当前浏览器不支持 WebGPU'
+                        ? '当前设备不支持深度档（可用轻快档）'
                         : '检测显卡能力中…'}
                     </span>
                   )}
@@ -296,12 +294,28 @@ export function AiModelPanel({
               <Square size={13} />
               停止扫描
             </button>
+          ) : isBusy ? (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => localAiEngine.cancelDownload()}
+            >
+              <Square size={13} />
+              取消下载
+            </button>
           ) : (
             onRunScan && (
               <button
                 type="button"
                 className="btn btn-accent"
-                disabled={isBusy || deepBlocked || !canRunScan}
+                disabled={!aiState.verified || isBusy || deepBlocked || !canRunScan}
+                title={
+                  !aiState.verified
+                    ? '请先点击左侧按钮开启并校验本地 AI 引擎'
+                    : !canRunScan
+                    ? '请先在工作台导入或粘贴文档'
+                    : '使用本地 AI 补扫当前文档'
+                }
                 onClick={() => {
                   onRunScan();
                   onClose();

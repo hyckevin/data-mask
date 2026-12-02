@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu } from 'lucide-react';
+import { Cpu, Moon, Sun } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
 import {
   createDemoWorkspace,
@@ -38,6 +38,91 @@ import { ProjectVaultView } from './ProjectVaultView';
 import { RestoreWorkbench } from './RestoreWorkbench';
 
 type MainTab = 'mask' | 'restore' | 'vault';
+type ThemeMode = 'dark' | 'daylight';
+
+const SESSION_KEY = 'data-mask-session-v1';
+const THEME_STORAGE_KEY = 'data-mask-theme-v1';
+const MAX_SESSION_BUFFER_BYTES = 1.5 * 1024 * 1024;
+
+interface SerializedDoc {
+  id: string;
+  fileName: string;
+  kind: ParsedDocument['kind'];
+  plainText: string;
+  sheets?: ParsedDocument['sheets'];
+  createdAt: number;
+  rawBufferBase64?: string;
+}
+
+interface SessionSnapshot {
+  page: 'home' | 'app';
+  activeTab: MainTab;
+  activeProjectId: string;
+  docsByProject: Record<string, SerializedDoc[]>;
+  activeDocByProject: Record<string, string | null>;
+  llmTextByProject: Record<string, string>;
+}
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function readSessionSnapshot(): SessionSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SessionSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function hydrateDocsMap(raw: Record<string, SerializedDoc[]> | undefined): Record<string, ParsedDocument[]> {
+  if (!raw) return {};
+  const out: Record<string, ParsedDocument[]> = {};
+  for (const [projId, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue;
+    out[projId] = list.map((d) => ({
+      id: d.id,
+      fileName: d.fileName,
+      kind: d.kind,
+      plainText: d.plainText || '',
+      sheets: d.sheets,
+      createdAt: d.createdAt || Date.now(),
+      rawBuffer: d.rawBufferBase64 ? base64ToArrayBuffer(d.rawBufferBase64) : undefined,
+    }));
+  }
+  return out;
+}
+
+function resolveInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'dark';
+  const urlTheme = new URLSearchParams(window.location.search).get('theme');
+  if (urlTheme === 'daylight') return 'daylight';
+  if (urlTheme === 'dark') return 'dark';
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'daylight' || saved === 'dark') return saved;
+  } catch {
+    // ignore
+  }
+  return document.documentElement.dataset.theme === 'daylight' ? 'daylight' : 'dark';
+}
 
 export function App() {
   const isDemoBoot = useMemo(() => {
@@ -50,42 +135,82 @@ export function App() {
     return new URLSearchParams(window.location.search).get('embed') === '1';
   }, []);
 
-  const [page, setPage] = useState<'home' | 'app'>(() => (isDemoBoot || isEmbedMode ? 'app' : 'home'));
+  const initialSession = useMemo(() => {
+    if (typeof window === 'undefined' || isDemoBoot) return null;
+    return readSessionSnapshot();
+  }, [isDemoBoot]);
+
+  const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [page, setPage] = useState<'home' | 'app'>(() => {
+    if (isDemoBoot || isEmbedMode) return 'app';
+    return initialSession?.page || 'home';
+  });
   const [projects, setProjects] = useState<ProjectWorkspace[]>(() => [
     isDemoBoot ? createDemoWorkspace() : createEmptyProject('默认工作空间'),
   ]);
-  const [activeProjectId, setActiveProjectId] = useState<string>(() => projects[0].id);
-  const [activeTab, setActiveTab] = useState<MainTab>('mask');
+  const [activeProjectId, setActiveProjectId] = useState<string>(
+    () => initialSession?.activeProjectId || projects[0].id
+  );
+  const [activeTab, setActiveTab] = useState<MainTab>(() => initialSession?.activeTab || 'mask');
 
-  // Per-project multi-document queue
-  const [docsByProject, setDocsByProject] = useState<Record<string, ParsedDocument[]>>((): Record<string, ParsedDocument[]> => {
-    if (!isDemoBoot) return {};
-    return {
-      proj_demo_polaris: [
-        {
-          id: 'doc_demo_boot',
-          fileName: DEMO_DOCUMENT_FILENAME,
-          kind: 'text',
-          plainText: DEMO_DOCUMENT_TEXT,
-          createdAt: Date.now(),
-        },
-      ],
-    };
+  // Per-project multi-document queue (session-scoped so F5 survives & tab close wipes)
+  const [docsByProject, setDocsByProject] = useState<Record<string, ParsedDocument[]>>(() => {
+    if (isDemoBoot) {
+      return {
+        proj_demo_polaris: [
+          {
+            id: 'doc_demo_boot',
+            fileName: DEMO_DOCUMENT_FILENAME,
+            kind: 'text',
+            plainText: DEMO_DOCUMENT_TEXT,
+            createdAt: Date.now(),
+          },
+        ],
+      };
+    }
+    return hydrateDocsMap(initialSession?.docsByProject);
   });
-  const [activeDocByProject, setActiveDocByProject] = useState<Record<string, string | null>>((): Record<string, string | null> => {
-    if (!isDemoBoot) return {};
-    return { proj_demo_polaris: 'doc_demo_boot' };
+  const [activeDocByProject, setActiveDocByProject] = useState<Record<string, string | null>>(() => {
+    if (isDemoBoot) return { proj_demo_polaris: 'doc_demo_boot' };
+    return initialSession?.activeDocByProject || {};
   });
 
   // Global cross-project reusable glossary
   const [glossary, setGlossary] = useState<ReusableGlossaryEntry[]>([]);
 
-  const [llmText, setLlmText] = useState<string>(() => (isDemoBoot ? DEMO_LLM_REPLY : ''));
+  // Per-project isolated LLM reply & fuzzy acceptance state
+  const [llmTextByProject, setLlmTextByProject] = useState<Record<string, string>>(() => {
+    if (isDemoBoot) return { proj_demo_polaris: DEMO_LLM_REPLY };
+    return initialSession?.llmTextByProject || {};
+  });
+  const [restoreOverridesByProject, setRestoreOverridesByProject] = useState<
+    Record<string, Record<string, boolean>>
+  >({});
+
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [aiState, setAiState] = useState<AiEngineState>(() => localAiEngine.getState());
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
+
+  // Sync theme attribute & local preference
+  useEffect(() => {
+    if (theme === 'daylight') {
+      document.documentElement.dataset.theme = 'daylight';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  // Always scroll to top when switching between landing page & workbench or main tabs
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [page, activeTab]);
 
   // Hydrate persisted projects & global glossary from IndexedDB
   useEffect(() => {
@@ -98,7 +223,9 @@ export function App() {
       if (!mounted) return;
       if (stored.length > 0) {
         setProjects(stored);
-        setActiveProjectId(stored[0].id);
+        setActiveProjectId((prevId) =>
+          stored.some((p) => p.id === prevId) ? prevId : stored[0].id
+        );
       } else {
         const initProj = createEmptyProject('默认工作空间');
         setProjects([initProj]);
@@ -110,6 +237,71 @@ export function App() {
       mounted = false;
     };
   }, [isDemoBoot]);
+
+  // Save active working session to sessionStorage (survives F5, wiped automatically when tab closes)
+  useEffect(() => {
+    if (isDemoBoot) return;
+    const serializeDocs = (includeBuffers: boolean): Record<string, SerializedDoc[]> => {
+      const out: Record<string, SerializedDoc[]> = {};
+      for (const [projId, list] of Object.entries(docsByProject)) {
+        out[projId] = list.map((d) => ({
+          id: d.id,
+          fileName: d.fileName,
+          kind: d.kind,
+          plainText: d.plainText,
+          sheets: d.sheets,
+          createdAt: d.createdAt,
+          rawBufferBase64:
+            includeBuffers && d.rawBuffer && d.rawBuffer.byteLength <= MAX_SESSION_BUFFER_BYTES
+              ? arrayBufferToBase64(d.rawBuffer)
+              : undefined,
+        }));
+      }
+      return out;
+    };
+
+    try {
+      const snapshot: SessionSnapshot = {
+        page,
+        activeTab,
+        activeProjectId,
+        docsByProject: serializeDocs(true),
+        activeDocByProject,
+        llmTextByProject,
+      };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Fallback without binary buffers if quota exceeded
+      try {
+        const lightSnapshot: SessionSnapshot = {
+          page,
+          activeTab,
+          activeProjectId,
+          docsByProject: serializeDocs(false),
+          activeDocByProject,
+          llmTextByProject,
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(lightSnapshot));
+      } catch {
+        // ignore quota error
+      }
+    }
+  }, [isDemoBoot, page, activeTab, activeProjectId, docsByProject, activeDocByProject, llmTextByProject]);
+
+  // Warn before accidental tab close when unsaved in-session docs or restore drafts exist
+  useEffect(() => {
+    if (isDemoBoot || isEmbedMode) return;
+    const hasWork =
+      Object.values(docsByProject).some((list) => list.some((d) => d.plainText.trim().length > 0)) ||
+      Object.values(llmTextByProject).some((t) => t.trim().length > 0);
+    if (!hasWork) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDemoBoot, isEmbedMode, docsByProject, llmTextByProject]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -143,10 +335,28 @@ export function App() {
     [projectDocs, activeDocId]
   );
 
+  const activeLlmText = llmTextByProject[activeProject.id] || '';
+  const activeRestoreOverrides = restoreOverridesByProject[activeProject.id] || {};
+
+  const setActiveLlmText = (val: string) => {
+    setLlmTextByProject((prev) => ({ ...prev, [activeProject.id]: val }));
+  };
+
+  const setActiveRestoreOverrides = (next: Record<string, boolean>) => {
+    setRestoreOverridesByProject((prev) => ({ ...prev, [activeProject.id]: next }));
+  };
+
   const pendingFuzzyCount = useMemo(() => {
-    if (!llmText.trim() || !activeProject) return 0;
-    return analyzeRestore(llmText, activeProject.entities, activeProject.moneyScale).fuzzyCount;
-  }, [llmText, activeProject]);
+    if (!activeLlmText.trim() || !activeProject) return 0;
+    const res = analyzeRestore(
+      activeLlmText,
+      activeProject.entities,
+      activeProject.moneyScale,
+      activeRestoreOverrides
+    );
+    const unacceptedFuzzy = res.matches.filter((m) => m.kind === 'fuzzy' && !m.accepted).length;
+    return unacceptedFuzzy + res.leftoverTokens.length;
+  }, [activeLlmText, activeProject, activeRestoreOverrides]);
 
   const updateActiveProject = (next: ProjectWorkspace) => {
     setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
@@ -272,6 +482,17 @@ export function App() {
     updateActiveProject({ ...activeProject, entities: nextEntities });
   };
 
+  const handleAddAliasToEntity = (entityId: string, alias: string) => {
+    const clean = alias.trim();
+    if (!clean) return;
+    const nextEntities = activeProject.entities.map((e) => {
+      if (e.id !== entityId) return e;
+      if (e.canonical === clean || e.aliases.includes(clean)) return e;
+      return { ...e, aliases: [...e.aliases, clean] };
+    });
+    updateActiveProject({ ...activeProject, entities: nextEntities });
+  };
+
   const handleLoadDemo = () => {
     const demoProj = createDemoWorkspace();
     setProjects((prev) => {
@@ -288,7 +509,8 @@ export function App() {
     };
     setDocsByProject((prev) => ({ ...prev, [demoProj.id]: [demoDoc] }));
     setActiveDocByProject((prev) => ({ ...prev, [demoProj.id]: demoDoc.id }));
-    setLlmText(DEMO_LLM_REPLY);
+    setLlmTextByProject((prev) => ({ ...prev, [demoProj.id]: DEMO_LLM_REPLY }));
+    setRestoreOverridesByProject((prev) => ({ ...prev, [demoProj.id]: {} }));
     setPage('app');
     setActiveTab('mask');
     if (!isDemoBoot) {
@@ -399,20 +621,30 @@ export function App() {
 
   const handleWipeAll = () => {
     wipeAllLocalVaultData().catch(() => {});
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
     const fresh = createEmptyProject('默认工作空间');
     setProjects([fresh]);
     setActiveProjectId(fresh.id);
     setDocsByProject({});
     setActiveDocByProject({});
     setGlossary([]);
-    setLlmText('');
+    setLlmTextByProject({});
+    setRestoreOverridesByProject({});
     if (!isDemoBoot) saveProject(fresh).catch(() => {});
   };
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'daylight' ? 'dark' : 'daylight'));
 
   if (page === 'home') {
     return (
       <HomePage
         isOnline={isOnline}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onEnterWorkbench={() => setPage('app')}
         onLaunchDemo={handleLoadDemo}
       />
@@ -492,16 +724,27 @@ export function App() {
           </button>
         </nav>
 
-        {/* Right: Offline Status & Auto Local AI Trigger */}
+        {/* Right: Offline Status, Theme Toggle & Auto Local AI Trigger */}
         <div className="topbar-right">
           {!isEmbedMode && (
-            <div
-              className="status-chip mono"
-              title="全部文档解析、识别、加密与还原均在本机浏览器内存完成，0 KB 上传服务器"
-            >
-              <span className="status-dot" />
-              <span>{isOnline ? '纯本地 · 0 KB 出网' : '已断网运行 · 0 KB 出网'}</span>
-            </div>
+            <>
+              <div
+                className="status-chip mono"
+                title="文档解析、识别、加密与还原均在本机浏览器完成，0 KB 上传服务器；原文仅暂存本标签页会话，关闭标签页即自动销毁"
+              >
+                <span className="status-dot" />
+                <span>{isOnline ? '纯本地 · 关页即焚' : '已断网 · 关页即焚'}</span>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                title={theme === 'daylight' ? '切换至暗室深色主题' : '切换至晴空浅色主题'}
+                aria-label={theme === 'daylight' ? '切换至深色主题' : '切换至浅色主题'}
+                onClick={toggleTheme}
+              >
+                {theme === 'daylight' ? <Moon size={15} /> : <Sun size={15} />}
+              </button>
+            </>
           )}
 
           <button
@@ -541,6 +784,7 @@ export function App() {
             onChangeText={handleChangeText}
             onLoadDemo={handleLoadDemo}
             onAddManualEntity={handleAddManualEntity}
+            onAddAliasToEntity={handleAddAliasToEntity}
             onPromoteToGlossary={handlePromoteEntityToGlossary}
             onRunAiScan={handleRunAiScan}
             onOpenAiPanel={() => setAiPanelOpen(true)}
@@ -550,8 +794,10 @@ export function App() {
         {activeTab === 'restore' && (
           <RestoreWorkbench
             project={activeProject}
-            llmText={llmText}
-            onChangeLlmText={setLlmText}
+            llmText={activeLlmText}
+            onChangeLlmText={setActiveLlmText}
+            acceptedOverrides={activeRestoreOverrides}
+            onChangeAcceptedOverrides={setActiveRestoreOverrides}
           />
         )}
 

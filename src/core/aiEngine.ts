@@ -26,20 +26,20 @@ export const AI_MODELS: AiModelOption[] = [
     id: FAST_AI_MODEL_ID,
     tier: 'fast',
     shortBadge: '轻快档',
-    name: '中文商业专精引擎（默认推荐）',
+    name: '中文商业专精版（推荐）',
     sizeLabel: '约 98 MB · 仅首次缓存',
     speedLabel: '所有电脑通用 · 秒级扫描',
-    focus: '基于简体中文商业语料专精微调，精准补抓裸人名、无后缀公司简称（如红杉资本、高盛、腾讯）与完整地址',
+    focus: '专为中文商业文稿优化，补抓裸人名、无后缀商业简称（如红杉资本、高盛、腾讯）与完整办公地址',
     requiresWebGpu: false,
   },
   {
     id: DEEP_AI_MODEL_ID,
     tier: 'deep',
     shortBadge: '深度档',
-    name: 'Qwen2.5-1.5B 本地大模型（WebGPU）',
-    sizeLabel: '约 840 MB · 30 分片续传',
-    speedLabel: '需显卡 WebGPU · 深度语义理解',
-    focus: '基于 WebLLM 分片流式加速，在浏览器本地跑中文大模型，理解复杂商法语境与隐蔽项目代号，附原文逐字回查护栏',
+    name: '本地中文大模型增强版',
+    sizeLabel: '约 840 MB · 支持断点续传',
+    speedLabel: '需显卡硬件加速 · 深度理解语境',
+    focus: '在你的电脑本地运行中文大模型，擅长识破隐蔽项目代号与复杂商法指代，内置原文逐字核验防编造',
     requiresWebGpu: true,
   },
 ];
@@ -225,6 +225,31 @@ export class LocalAiEngine {
     }
   }
 
+  /** Abort an ongoing model probe/download/verify and cleanly reset worker */
+  cancelDownload() {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    for (const [, req] of this.pending) {
+      req.reject(new Error('用户已取消下载'));
+    }
+    this.pending.clear();
+    this.activeDetectRequestId = null;
+    const opt = getModelOption(this.state.modelId);
+    const meta = this.state.verifiedModels[this.state.modelId];
+    this.emit({
+      status: 'idle',
+      progress: meta ? 100 : 0,
+      progressFile: '',
+      cached: Boolean(meta),
+      verified: Boolean(meta),
+      message: meta
+        ? `${opt.shortBadge}已在本机缓存，随时可离线扫描`
+        : '已取消下载，你可继续使用规则模式，或随时重新开启。',
+    });
+  }
+
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = new Worker(new URL('./aiWorker.ts', import.meta.url), {
@@ -353,11 +378,16 @@ export class LocalAiEngine {
         if (this.activeDetectRequestId === data.requestId) {
           this.activeDetectRequestId = null;
         }
+        const rawMsg = String(data.message || '本地模型执行出错');
+        const friendlyMsg =
+          /cors|failed to fetch|networkerror|load failed|timeout/i.test(rawMsg)
+            ? '当前网络暂时无法直连模型下载线路，你可先继续使用基础规则模式，或展开下方「高级选项」切换下载线路后重试。'
+            : rawMsg;
         this.emit({
           status: 'error',
-          message: data.message || '本地模型执行出错',
+          message: friendlyMsg,
         });
-        req?.reject(new Error(data.message || '本地模型执行出错'));
+        req?.reject(new Error(friendlyMsg));
       }
     };
 

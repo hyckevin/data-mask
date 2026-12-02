@@ -47,6 +47,15 @@ function buildFuzzyPatterns(placeholder: string): Array<{ re: RegExp; reason: st
       re: new RegExp(`(?<![A-Za-z0-9])${escC}\\s*${escL}(?![\\u4e00-\\u9fa5A-Za-z0-9])`, 'g'),
       reason: '模型颠倒了代号语序',
     });
+
+    // 4. Extra suffix appended inside brackets by LLM: 【公司A集团】, 【联络2号】, 【高管A先生】
+    patterns.push({
+      re: new RegExp(
+        `[【\\[\\(\\{<「『]\\s*${escL}\\s*${escC}\\s*[\\u4e00-\\u9fa5A-Za-z0-9]{1,4}\\s*[】\\]\\)\\}>」』]`,
+        'g'
+      ),
+      reason: '模型在代号内附加了多余尾字',
+    });
   } else {
     const esc = escapeRegExp(inner);
     patterns.push({
@@ -56,6 +65,24 @@ function buildFuzzyPatterns(placeholder: string): Array<{ re: RegExp; reason: st
   }
 
   return patterns;
+}
+
+/** Simple Levenshtein distance for short placeholder typo matching (e.g. 【联洛5】 -> 【联络5】) */
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 3;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[n];
 }
 
 /**
@@ -165,6 +192,44 @@ export function analyzeRestore(
     }
   }
 
+  // Pass 3b: Single-character typo inside brackets with matching trailing code (e.g. 【联洛5】 vs 【联络5】)
+  const bracketedRe = /[【\[]([^】\]\n]{2,14})[】\]]/g;
+  let bm: RegExpExecArray | null;
+  while ((bm = bracketedRe.exec(input)) !== null) {
+    const start = bm.index;
+    const end = start + bm[0].length;
+    const rawInner = bm[1].replace(/\s+/g, '');
+    const rawParts = rawInner.match(/^([\u4e00-\u9fa5]{2,6})([A-Za-z0-9]{1,3})$/);
+    if (!rawParts) continue;
+    const [, rawLabel, rawCode] = rawParts;
+    for (const ent of activeEntities) {
+      if (!ent.placeholder) continue;
+      const entInner = ent.placeholder.replace(/^【|】$/g, '').trim();
+      const entParts = entInner.match(/^([\u4e00-\u9fa5]{2,6})([A-Za-z0-9]{1,3})$/);
+      if (!entParts) continue;
+      const [, entLabel, entCode] = entParts;
+      if (rawCode !== entCode) continue;
+      if (rawLabel === entLabel) continue;
+      if (editDistance(rawLabel, entLabel) === 1) {
+        const id = `rm_fuzzy_${start}_${end}_${seq++}`;
+        candidates.push({
+          id,
+          start,
+          end,
+          matchedText: bm[0],
+          originalText: ent.canonical,
+          entityId: ent.id,
+          category: ent.category,
+          placeholder: ent.placeholder,
+          kind: 'fuzzy',
+          accepted: acceptedOverrides[id] ?? false,
+          reason: `模型疑似写错单字（接近 ${ent.placeholder}）`,
+        });
+        break;
+      }
+    }
+  }
+
   // Resolve overlaps: exact > money_scaled > fuzzy, then longer match first
   const KIND_RANK: Record<RestoreMatch['kind'], number> = {
     exact: 3,
@@ -197,9 +262,10 @@ export function analyzeRestore(
   }
   restoredText += input.slice(cursor);
 
-  // Detect any leftover placeholder-like tokens not resolved
+  // Detect any leftover placeholder-like tokens not resolved (including deformed suffixes or unknown codes)
   const leftoverSet = new Set<string>();
-  const leftoverRe = /【(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件)[A-Za-z0-9]+】/g;
+  const leftoverRe =
+    /【(?:(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件|客户|机构|实体|地址|账号)[^】\n]{1,10}|[\u4e00-\u9fa5]{2,4}[A-Z0-9]{1,3}[\u4e00-\u9fa5]{0,4})】/g;
   let lm: RegExpExecArray | null;
   while ((lm = leftoverRe.exec(restoredText)) !== null) {
     leftoverSet.add(lm[0]);
