@@ -15,10 +15,12 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
   X,
 } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
+import { findSameSurnameTitlePairs } from '../core/detector';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
 import {
@@ -59,6 +61,10 @@ interface MaskWorkbenchProps {
   onLoadDemo: () => void;
   onAddManualEntity: (term: string, category: EntityCategory) => void;
   onAddAliasToEntity: (entityId: string, alias: string) => void;
+  onToggleMaskDates: (enabled: boolean) => void;
+  canUndo: boolean;
+  undoCount: number;
+  onUndo: () => void;
   onPromoteToGlossary: (entity: EntityEntry) => void;
   onRunAiScan: () => void;
   onOpenAiPanel: () => void;
@@ -90,6 +96,10 @@ export function MaskWorkbench({
   onLoadDemo,
   onAddManualEntity,
   onAddAliasToEntity,
+  onToggleMaskDates,
+  canUndo,
+  undoCount,
+  onUndo,
   onPromoteToGlossary,
   onRunAiScan,
   onOpenAiPanel,
@@ -105,6 +115,9 @@ export function MaskWorkbench({
   const [manualCat, setManualCat] = useState<EntityCategory>('org');
   const [scaleExcelNums, setScaleExcelNums] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
+  const [splitPane, setSplitPane] = useState<'left' | 'right'>('left');
+  const [pulsingSpanKey, setPulsingSpanKey] = useState<string | null>(null);
+  const [dismissedSurnameKeys, setDismissedSurnameKeys] = useState<Record<string, boolean>>({});
   const [pendingAliasChoice, setPendingAliasChoice] = useState<{
     term: string;
     category: EntityCategory;
@@ -113,6 +126,9 @@ export function MaskWorkbench({
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const leftDocBodyRef = useRef<HTMLDivElement>(null);
+  const locateCursorRef = useRef<Record<string, number>>({});
+  const pulseTimerRef = useRef<number | null>(null);
   const doc = useMemo(
     () => docs.find((d) => d.id === activeDocId) || docs[0] || null,
     [docs, activeDocId]
@@ -189,6 +205,48 @@ export function MaskWorkbench({
       );
     });
   }, [project.entities, filterCat, searchTerm]);
+
+  const sameSurnameSuggestions = useMemo(() => {
+    return findSameSurnameTitlePairs(project.entities).filter((pair) => {
+      const key = `${pair.fullPerson.id}_${pair.titlePerson.id}`;
+      return !dismissedSurnameKeys[key];
+    });
+  }, [project.entities, dismissedSurnameKeys]);
+
+  const locateEntityInDoc = (ent: EntityEntry) => {
+    const count = occurrences[ent.id] || 0;
+    if (count === 0) {
+      showNotice('warn', `当前文档中未出现「${ent.canonical}」`);
+      return;
+    }
+    if (viewMode !== 'review' && doc?.kind !== 'xlsx') {
+      setViewMode('review');
+    }
+    setSplitPane('left');
+    requestAnimationFrame(() => {
+      const container = leftDocBodyRef.current;
+      if (!container) return;
+      const targets = Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-entity-id="${ent.id}"]`)
+      );
+      if (targets.length === 0) return;
+      const prevIdx = locateCursorRef.current[ent.id] ?? -1;
+      const nextIdx = (prevIdx + 1) % targets.length;
+      locateCursorRef.current[ent.id] = nextIdx;
+      const targetEl = targets[nextIdx];
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      const targetScrollTop =
+        container.scrollTop + (targetRect.top - containerRect.top) - container.clientHeight / 2 + targetRect.height / 2;
+      container.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'smooth' });
+
+      const spanKey = targetEl.dataset.spanKey || null;
+      setPulsingSpanKey(spanKey);
+      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = window.setTimeout(() => setPulsingSpanKey(null), 1600);
+      showNotice('ok', `已定位「${ent.canonical}」（第 ${nextIdx + 1}/${targets.length} 处）`);
+    });
+  };
 
   const showNotice = (kind: 'ok' | 'warn' | 'err', msg: string) => {
     setFeedback({ kind, text: msg });
@@ -376,10 +434,14 @@ export function MaskWorkbench({
         nodes.push(<span key={`t_${cursor}`}>{text.slice(cursor, sp.start)}</span>);
       }
       const isLinked = hoveredEntityId === sp.entityId;
+      const spanKey = `s_${sp.start}_${sp.end}`;
+      const isPulsing = pulsingSpanKey === spanKey;
       nodes.push(
         <span
-          key={`s_${sp.start}_${sp.end}`}
-          className={`ent-mark ent-${sp.category} ${isLinked ? 'linked' : ''}`}
+          key={spanKey}
+          data-entity-id={sp.entityId}
+          data-span-key={spanKey}
+          className={`ent-mark ent-${sp.category} ${isLinked ? 'linked' : ''} ${isPulsing ? 'located-pulse' : ''}`}
           title={`点击暂停脱敏此项 · 原词「${sp.text}」→ ${sp.replacement}`}
           onMouseEnter={() => setHoveredEntityId(sp.entityId)}
           onMouseLeave={() => setHoveredEntityId(null)}
@@ -482,7 +544,7 @@ export function MaskWorkbench({
         {/* Multi-Document Project Queue Strip */}
         {docs.length > 0 && (
           <div className="doc-queue-strip" aria-label="本项目系列文档队列">
-            <span className="doc-queue-label">系列文档队列（共用字典）：</span>
+            <span className="doc-queue-label">系列文档队列（共 {docs.length} 份 · 共用字典）：</span>
             {docs.map((item) => {
               const active = item.id === doc?.id;
               return (
@@ -516,8 +578,30 @@ export function MaskWorkbench({
           </div>
         )}
 
+        {/* Narrow / Split-Screen Pane Switcher (visible only <= 839px) */}
+        <div className="split-pane-switcher" role="tablist" aria-label="窄屏分栏切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={splitPane === 'left'}
+            className={`split-pane-btn ${splitPane === 'left' ? 'active' : ''}`}
+            onClick={() => setSplitPane('left')}
+          >
+            真数据审校层{spans.length > 0 ? `（${spans.length}）` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={splitPane === 'right'}
+            className={`split-pane-btn ${splitPane === 'right' ? 'active' : ''}`}
+            onClick={() => setSplitPane('right')}
+          >
+            影子映射层（{project.entities.filter((e) => e.enabled).length}/{project.entities.length}）
+          </button>
+        </div>
+
         {/* Dual Pane */}
-        <div className="dual-grid">
+        <div className={`dual-grid split-show-${splitPane}`}>
           {/* Left Pane */}
           <div className="pane-left">
             <div className="pane-head">
@@ -573,6 +657,7 @@ export function MaskWorkbench({
             </div>
 
             <div
+              ref={leftDocBodyRef}
               className={`doc-body ${isDragging ? 'drag-over' : ''}`}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -752,14 +837,33 @@ export function MaskWorkbench({
                   {project.entities.filter((e) => e.enabled).length}/{project.entities.length}
                 </span>
               </div>
-              <input
-                type="search"
-                className="input-field input-sm"
-                style={{ width: 150 }}
-                placeholder="筛选实体…"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-subtle btn-sm"
+                  disabled={!canUndo}
+                  title={
+                    canUndo
+                      ? `撤销上一步实体操作（剩 ${undoCount} 步 · Cmd/Ctrl+Z）`
+                      : '暂无可撤销的实体操作'
+                  }
+                  onClick={() => {
+                    onUndo();
+                    showNotice('ok', '已撤销上一步实体改动');
+                  }}
+                >
+                  <Undo2 size={13} />
+                  撤销
+                </button>
+                <input
+                  type="search"
+                  className="input-field input-sm"
+                  style={{ width: 130 }}
+                  placeholder="筛选实体…"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
             </div>
 
             {/* Category Filter Strip */}
@@ -810,6 +914,46 @@ export function MaskWorkbench({
               </div>
             )}
 
+            {sameSurnameSuggestions.length > 0 && (
+              <div className="merge-bar" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <span>
+                  同姓提示：「<strong>{sameSurnameSuggestions[0].fullPerson.canonical}</strong>」与「
+                  <strong>{sameSurnameSuggestions[0].titlePerson.canonical}</strong>」同姓，是否为同一人？
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-sm"
+                    onClick={() => {
+                      const pair = sameSurnameSuggestions[0];
+                      const merged = mergeEntities(project.entities, pair.fullPerson.id, [
+                        pair.titlePerson.id,
+                      ]);
+                      onUpdateProject({ ...project, entities: merged });
+                      showNotice(
+                        'ok',
+                        `已将「${pair.titlePerson.canonical}」合并为「${pair.fullPerson.canonical}（${pair.fullPerson.placeholder}）」别名`
+                      );
+                    }}
+                  >
+                    <GitMerge size={13} />
+                    合并为同一代号
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => {
+                      const pair = sameSurnameSuggestions[0];
+                      const key = `${pair.fullPerson.id}_${pair.titlePerson.id}`;
+                      setDismissedSurnameKeys((prev) => ({ ...prev, [key]: true }));
+                    }}
+                  >
+                    不是同一人，忽略
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Entity List */}
             <div className="entity-list">
               {filteredEntities.length === 0 ? (
@@ -849,7 +993,18 @@ export function MaskWorkbench({
 
                       <div className="entity-main">
                         <div className="entity-top-line">
-                          <span className="entity-canonical">{ent.canonical}</span>
+                          <button
+                            type="button"
+                            className="entity-canonical entity-locate-btn"
+                            title={
+                              count > 0
+                                ? `点击定位到原文中的「${ent.canonical}」（共 ${count} 处，重复点击循环跳转）`
+                                : `当前文档中未出现「${ent.canonical}」`
+                            }
+                            onClick={() => locateEntityInDoc(ent)}
+                          >
+                            {ent.canonical}
+                          </button>
                           <span className="entity-arrow">→</span>
                           {isScaledMoney ? (
                             <span
@@ -998,6 +1153,7 @@ export function MaskWorkbench({
               />
               <CustomSelect
                 size="sm"
+                placement="up"
                 minWidth={92}
                 maxWidth={110}
                 ariaLabel="选择实体分类"
@@ -1050,6 +1206,18 @@ export function MaskWorkbench({
                     />
                   </div>
                 )}
+              </div>
+
+              <div className="export-opt-row">
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    className="toggle-switch"
+                    checked={Boolean(project.maskDates)}
+                    onChange={(e) => onToggleMaskDates(e.target.checked)}
+                  />
+                  <span>脱敏具体日期（年月日，如交易时间节点）</span>
+                </label>
               </div>
 
               <div className="export-opt-row">

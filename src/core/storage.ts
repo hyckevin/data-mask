@@ -22,6 +22,7 @@ export function createEmptyProject(name: string): ProjectWorkspace {
     },
     customRules: [],
     antiDriftHeader: true,
+    maskDates: false,
     docHistory: [],
   };
 }

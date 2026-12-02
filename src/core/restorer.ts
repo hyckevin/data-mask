@@ -265,7 +265,7 @@ export function analyzeRestore(
   // Detect any leftover placeholder-like tokens not resolved (including deformed suffixes or unknown codes)
   const leftoverSet = new Set<string>();
   const leftoverRe =
-    /【(?:(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件|客户|机构|实体|地址|账号)[^】\n]{1,10}|[\u4e00-\u9fa5]{2,4}[A-Z0-9]{1,3}[\u4e00-\u9fa5]{0,4})】/g;
+    /【(?:(?:公司|高管|人名|项目|金额|联络|邮箱|手机|证件|客户|机构|实体|地址|账号|日期)[^】\n]{1,10}|[\u4e00-\u9fa5]{2,4}[A-Z0-9]{1,3}[\u4e00-\u9fa5]{0,4})】/g;
   let lm: RegExpExecArray | null;
   while ((lm = leftoverRe.exec(restoredText)) !== null) {
     leftoverSet.add(lm[0]);

@@ -186,6 +186,8 @@ export function App() {
   const [restoreOverridesByProject, setRestoreOverridesByProject] = useState<
     Record<string, Record<string, boolean>>
   >({});
+  // Per-project 20-step entity undo stack
+  const [undoStackByProject, setUndoStackByProject] = useState<Record<string, EntityEntry[][]>>({});
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -358,11 +360,84 @@ export function App() {
     return unacceptedFuzzy + res.leftoverTokens.length;
   }, [activeLlmText, activeProject, activeRestoreOverrides]);
 
-  const updateActiveProject = (next: ProjectWorkspace) => {
-    setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+  const updateActiveProject = (next: ProjectWorkspace, opts?: { skipUndo?: boolean }) => {
+    setProjects((prev) => {
+      const current = prev.find((p) => p.id === next.id);
+      if (!opts?.skipUndo && current && current.entities !== next.entities) {
+        const snapshot = current.entities.map((e) => ({ ...e, aliases: [...e.aliases] }));
+        setUndoStackByProject((stackMap) => {
+          const existing = stackMap[next.id] || [];
+          return {
+            ...stackMap,
+            [next.id]: [...existing.slice(-19), snapshot],
+          };
+        });
+      }
+      return prev.map((p) => (p.id === next.id ? next : p));
+    });
     if (!isDemoBoot) {
       saveProject(next).catch(() => {});
     }
+  };
+
+  const activeUndoStack = undoStackByProject[activeProject.id] || [];
+
+  const handleUndoEntities = () => {
+    const stack = undoStackByProject[activeProject.id] || [];
+    if (stack.length === 0) return;
+    const previousEntities = stack[stack.length - 1];
+    setUndoStackByProject((prev) => ({
+      ...prev,
+      [activeProject.id]: (prev[activeProject.id] || []).slice(0, -1),
+    }));
+    updateActiveProject({ ...activeProject, entities: previousEntities }, { skipUndo: true });
+  };
+
+  // Global Cmd/Ctrl+Z shortcut when reviewing entities in MaskWorkbench (without hijacking text inputs)
+  useEffect(() => {
+    if (page !== 'app' || activeTab !== 'mask') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((undoStackByProject[activeProject.id]?.length || 0) === 0) return;
+      e.preventDefault();
+      handleUndoEntities();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const handleToggleMaskDates = (enabled: boolean) => {
+    let nextProj: ProjectWorkspace = { ...activeProject, maskDates: enabled };
+    if (enabled) {
+      const docs = docsByProject[activeProject.id] || [];
+      for (const d of docs) {
+        if (d.plainText.trim()) {
+          nextProj = runLayer1OnText(d.plainText, nextProj);
+        }
+      }
+      // Also re-enable previously disabled 【日期*】 entries
+      nextProj = {
+        ...nextProj,
+        entities: nextProj.entities.map((e) =>
+          e.placeholder.startsWith('【日期') ? { ...e, enabled: true } : e
+        ),
+      };
+    } else {
+      nextProj = {
+        ...nextProj,
+        entities: nextProj.entities.map((e) =>
+          e.placeholder.startsWith('【日期') ? { ...e, enabled: false } : e
+        ),
+      };
+    }
+    updateActiveProject(nextProj);
   };
 
   const updateGlossary = (next: ReusableGlossaryEntry[]) => {
@@ -373,7 +448,9 @@ export function App() {
   };
 
   const runLayer1OnText = (plainText: string, proj: ProjectWorkspace): ProjectWorkspace => {
-    const dets = detectLayer1(plainText, proj.entities, proj.customRules);
+    const dets = detectLayer1(plainText, proj.entities, proj.customRules, {
+      maskDates: Boolean(proj.maskDates),
+    });
     const mergedEntities = syncDetectionsToEntities(dets, proj.entities);
     return { ...proj, entities: mergedEntities };
   };
@@ -528,7 +605,9 @@ export function App() {
       const aiDets = await localAiEngine.detect(text);
       const latestProj = projectsRef.current.find((p) => p.id === targetProjectId);
       if (!latestProj) return;
-      const layer1Dets = detectLayer1(text, latestProj.entities, latestProj.customRules);
+      const layer1Dets = detectLayer1(text, latestProj.entities, latestProj.customRules, {
+        maskDates: Boolean(latestProj.maskDates),
+      });
       const combined = resolveOverlaps([...layer1Dets, ...aiDets]);
       const nextEntities = syncDetectionsToEntities(combined, latestProj.entities);
       updateActiveProject({ ...latestProj, entities: nextEntities });
@@ -785,6 +864,10 @@ export function App() {
             onLoadDemo={handleLoadDemo}
             onAddManualEntity={handleAddManualEntity}
             onAddAliasToEntity={handleAddAliasToEntity}
+            onToggleMaskDates={handleToggleMaskDates}
+            canUndo={activeUndoStack.length > 0}
+            undoCount={activeUndoStack.length}
+            onUndo={handleUndoEntities}
             onPromoteToGlossary={handlePromoteEntityToGlossary}
             onRunAiScan={handleRunAiScan}
             onOpenAiPanel={() => setAiPanelOpen(true)}

@@ -404,7 +404,8 @@ function escapeRegExp(s: string): string {
 export function detectLayer1(
   text: string,
   existingEntities: EntityEntry[] = [],
-  customRules: CustomWordRule[] = []
+  customRules: CustomWordRule[] = [],
+  options: { maskDates?: boolean } = {}
 ): RawDetection[] {
   if (!text) return [];
   const raw: RawDetection[] = [];
@@ -507,6 +508,15 @@ export function detectLayer1(
     'contact',
     0.92
   );
+
+  // Optional: specific calendar dates (YYYY年M月D日 / YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD)
+  if (options.maskDates) {
+    addRegex(
+      /(?<!\d)((?:19|20)\d{2}\s*年\s*(?:0?[1-9]|1[0-2])\s*月\s*(?:0?[1-9]|[12]\d|3[01])\s*日|(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01]))(?!\d)/g,
+      'contact',
+      0.94
+    );
+  }
 
   // 3. Financial Amounts & Currency
   addRegex(
@@ -676,7 +686,7 @@ export function detectLayer1(
 
   // 4c. Contextual Chinese person names (workplace roles + contract preamble party list)
   const personContextRe =
-    /(?:负责人|联系人|牵头人|对接人|审批人|签署人|经办人|法定代表人|甲方代表|乙方代表|主理人|项目经理|客户经理|创始人|总经理|副总经理|董事长|总裁|财务总监|投资总监|主办律师|经办律师|自然人|本协议由|本合同由|由)\s*[：:为是]?\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:负责|牵头|对接|签署|签订|提供|确认|提交|担任|主导|审核|联络|联系|共同|全权|起草|审查|主持|出席|代表|和|与|及)|[（(，。、；：\s]|$)/g;
+    /(?:负责人|联系人|牵头人|对接人|审批人|签署人|经办人|法定代表人|甲方代表|乙方代表|主理人|项目经理|客户经理|创始人|总经理|副总经理|董事长|总裁|财务总监|投资总监|主办律师|经办律师|自然人|本协议由|本合同由|由)\s*[：:为是]?\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:已|将|会|在|向|对|正在|负责|牵头|对接|签署|签订|提供|确认|提交|担任|主导|审核|联络|联系|共同|全权|起草|审查|主持|出席|代表|和|与|及)|[（(，。、；：\s]|$)/g;
   let pm: RegExpExecArray | null;
   while ((pm = personContextRe.exec(text)) !== null) {
     const cand = pm[1];
@@ -777,6 +787,40 @@ export function detectLayer1(
   }
 
   return resolveOverlaps(raw);
+}
+
+const HONORIFIC_TITLE_SUFFIX_RE =
+  /^([\u4e00-\u9fa5])(?:总|经理|总监|主任|律师|博士|顾问|董事长|副总裁|合伙人)$/;
+
+/**
+ * Find pairs of enabled person entities that share the same surname where one is a full name (e.g. 林若溪)
+ * and the other is a surname+title shorthand (e.g. 林经理) so the UI can suggest a 1-click alias merge.
+ */
+export function findSameSurnameTitlePairs(
+  entities: EntityEntry[]
+): Array<{ fullPerson: EntityEntry; titlePerson: EntityEntry }> {
+  const activePeople = entities.filter((e) => e.enabled && e.category === 'person');
+  const titlePeople: Array<{ ent: EntityEntry; surname: string }> = [];
+  const fullPeople: Array<{ ent: EntityEntry; surname: string }> = [];
+
+  for (const ent of activePeople) {
+    const m = ent.canonical.match(HONORIFIC_TITLE_SUFFIX_RE);
+    if (m) {
+      titlePeople.push({ ent, surname: m[1] });
+    } else if (/^[\u4e00-\u9fa5]{2,4}$/.test(ent.canonical) && COMMON_SURNAMES.includes(ent.canonical[0])) {
+      fullPeople.push({ ent, surname: ent.canonical[0] });
+    }
+  }
+
+  const pairs: Array<{ fullPerson: EntityEntry; titlePerson: EntityEntry }> = [];
+  for (const tp of titlePeople) {
+    const matches = fullPeople.filter((fp) => fp.surname === tp.surname);
+    // Only suggest when there is a single unambiguous full name with that surname in the current project
+    if (matches.length === 1) {
+      pairs.push({ fullPerson: matches[0].ent, titlePerson: tp.ent });
+    }
+  }
+  return pairs;
 }
 
 const SOURCE_RANK: Record<RawDetection['source'], number> = {

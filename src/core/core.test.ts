@@ -4,6 +4,7 @@ import {
   cleanAiEntity,
   detectLayer1,
   extractValidatedLlmDetections,
+  findSameSurnameTitlePairs,
   isValidChineseIdCard,
 } from './detector';
 import { maskDocxBuffer, parseDocx, restoreDocxBuffer } from './docxProcessor';
@@ -447,5 +448,27 @@ describe('data-mask core engine', () => {
     const afterAccept = analyzeRestore(llmReply, restoreEntities, { enabled: false, factor: 1.5 }, allOverrides);
     expect(afterAccept.restoredText).toContain('华星智造科技有限公司');
     expect(afterAccept.restoredText).toContain('31011519900512345X');
+  });
+
+  it('P2 regression: supports optional calendar date masking and same-surname honorific merge suggestions', () => {
+    const sample = '项目将于2025年3月18日签约，2025-06-30完成交割。乙方牵头人林若溪已确认，随后由林经理跟进。';
+
+    // Default: dates NOT masked
+    const defaultHits = detectLayer1(sample);
+    expect(defaultHits.map((h) => h.text)).not.toContain('2025年3月18日');
+
+    // Opt-in maskDates: both Chinese and ISO dates detected with 【日期*】 placeholders
+    const dateHits = detectLayer1(sample, [], [], { maskDates: true });
+    expect(dateHits.map((h) => h.text)).toContain('2025年3月18日');
+    expect(dateHits.map((h) => h.text)).toContain('2025-06-30');
+    const entities = syncDetectionsToEntities(dateHits, []);
+    const dateEnt = entities.find((e) => e.canonical === '2025年3月18日');
+    expect(dateEnt?.placeholder).toMatch(/^【日期\d+】$/);
+
+    // Same-surname + title suggestion finds 林若溪 + 林经理 cleanly
+    const pairs = findSameSurnameTitlePairs(entities);
+    expect(pairs.length).toBe(1);
+    expect(pairs[0].fullPerson.canonical).toBe('林若溪');
+    expect(pairs[0].titlePerson.canonical).toBe('林经理');
   });
 });

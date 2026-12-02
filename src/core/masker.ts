@@ -14,11 +14,15 @@ function indexToLetterCode(n: number): string {
   return code;
 }
 
-/** Generate next deterministic non-colliding placeholder for a category */
-export function nextPlaceholder(category: EntityCategory, existing: EntityEntry[]): string {
+/** Generate next deterministic non-colliding placeholder for a category (or custom prefix like 日期) */
+export function nextPlaceholder(
+  category: EntityCategory,
+  existing: EntityEntry[],
+  customPrefix?: string
+): string {
   const used = new Set(existing.map((e) => e.placeholder));
-  const prefix = CATEGORY_META[category].tokenPrefix;
-  const useLetters = category === 'org' || category === 'person' || category === 'proj';
+  const prefix = customPrefix || CATEGORY_META[category].tokenPrefix;
+  const useLetters = !customPrefix && (category === 'org' || category === 'person' || category === 'proj');
   for (let i = 0; i < 1000; i++) {
     const suffix = useLetters ? indexToLetterCode(i) : String(i + 1);
     const candidate = `【${prefix}${suffix}】`;
@@ -26,6 +30,9 @@ export function nextPlaceholder(category: EntityCategory, existing: EntityEntry[
   }
   return `【${prefix}${Date.now().toString(36)}】`;
 }
+
+export const CALENDAR_DATE_RE =
+  /^(?:19|20)\d{2}\s*年\s*(?:0?[1-9]|1[0-2])\s*月\s*(?:0?[1-9]|[12]\d|3[01])\s*日$|^(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])$/;
 
 /** Parse numeric part of a Chinese/English money string */
 export interface ParsedMoney {
@@ -149,12 +156,13 @@ export function syncDetectionsToEntities(
     }
 
     const parsedMoney = det.category === 'money' ? parseMoneyString(term) : null;
+    const isDateTerm = det.category === 'contact' && CALENDAR_DATE_RE.test(term);
     const entry: EntityEntry = {
       id: `ent_${Math.random().toString(36).slice(2, 10)}`,
       category: det.category,
       canonical: term,
       aliases: [],
-      placeholder: nextPlaceholder(det.category, next),
+      placeholder: nextPlaceholder(det.category, next, isDateTerm ? '日期' : undefined),
       enabled: true,
       source: det.source,
       numericValue: parsedMoney?.value,

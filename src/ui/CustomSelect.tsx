@@ -16,6 +16,7 @@ interface CustomSelectProps {
   minWidth?: number;
   maxWidth?: number;
   size?: 'md' | 'sm';
+  placement?: 'auto' | 'up' | 'down';
   footerAction?: {
     label: string;
     onClick: () => void;
@@ -24,7 +25,7 @@ interface CustomSelectProps {
 
 /**
  * Custom Matte Titanium dropdown control — completely replaces native browser <select>
- * with keyboard navigation, click-outside dismissal, and crisp L1 detent layering.
+ * with keyboard navigation, click-outside dismissal, automatic viewport dropup, and crisp L1 detent layering.
  */
 export function CustomSelect({
   value,
@@ -34,12 +35,33 @@ export function CustomSelect({
   minWidth = 110,
   maxWidth = 240,
   size = 'md',
+  placement = 'auto',
   footerAction,
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const selected = options.find((o) => o.value === value) || options[0];
+
+  const handleToggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        if (placement === 'up') {
+          setDropUp(true);
+        } else if (placement === 'down') {
+          setDropUp(false);
+        } else if (rootRef.current) {
+          const rect = rootRef.current.getBoundingClientRect();
+          const spaceBelow = window.innerHeight - rect.bottom;
+          const spaceAbove = rect.top;
+          setDropUp(spaceBelow < 240 && spaceAbove > spaceBelow);
+        }
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +93,7 @@ export function CustomSelect({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggle}
       >
         <span className="csel-value">
           {selected?.colorDot && (
@@ -83,7 +105,7 @@ export function CustomSelect({
       </button>
 
       {open && (
-        <div className="csel-menu" role="listbox" aria-label={ariaLabel}>
+        <div className={`csel-menu ${dropUp ? 'dropup' : ''}`} role="listbox" aria-label={ariaLabel}>
           <div className="csel-list">
             {options.map((opt) => {
               const active = opt.value === value;
