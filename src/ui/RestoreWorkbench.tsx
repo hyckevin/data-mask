@@ -458,7 +458,7 @@ export function RestoreWorkbench({
 
           {/* Right: Restored Preview + Per-Span Correction + Free-Edit Final Draft */}
           <div className="pane-right">
-            <div className="pane-head" style={{ flexWrap: 'wrap' }}>
+            <div className="pane-head">
               <div className="pane-title">
                 <span>真实内容还原层</span>
                 <span className="mono" style={{ color: 'var(--trust)' }}>
@@ -476,40 +476,41 @@ export function RestoreWorkbench({
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <div className="sub-tabs" role="tablist" aria-label="还原输出模式">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rightMode === 'review'}
-                    className={`sub-tab ${rightMode === 'review' ? 'active' : ''}`}
-                    onClick={() => setRightMode('review')}
-                  >
-                    高亮审校
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={rightMode === 'edit'}
-                    className={`sub-tab ${rightMode === 'edit' ? 'active' : ''}`}
-                    onClick={() => {
-                      setRightMode('edit');
-                      setActiveMatchId(null);
-                    }}
-                  >
-                    <Pencil size={12} />
-                    终稿自由编辑{manualFinalDraft !== null ? ' ·' : ''}
-                  </button>
-                </div>
-
-                {rightMode === 'review' && pendingFuzzy.length > 0 && (
-                  <button type="button" className="btn btn-accent btn-sm" onClick={acceptAllFuzzy}>
-                    <CheckCheck size={13} />
-                    一键补回 {pendingFuzzy.length} 处变形
-                  </button>
-                )}
+              <div className="sub-tabs" role="tablist" aria-label="还原输出模式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightMode === 'review'}
+                  className={`sub-tab ${rightMode === 'review' ? 'active' : ''}`}
+                  onClick={() => setRightMode('review')}
+                >
+                  高亮审校
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightMode === 'edit'}
+                  className={`sub-tab ${rightMode === 'edit' ? 'active' : ''}`}
+                  onClick={() => {
+                    setRightMode('edit');
+                    setActiveMatchId(null);
+                  }}
+                >
+                  <Pencil size={12} />
+                  终稿自由编辑{manualFinalDraft !== null ? ' ·' : ''}
+                </button>
               </div>
             </div>
+
+            {rightMode === 'review' && pendingFuzzy.length > 0 && (
+              <div className="merge-bar">
+                <span>检测到 {pendingFuzzy.length} 处疑似变形代号，可点下方标黄处逐一纠偏</span>
+                <button type="button" className="btn btn-accent btn-sm" onClick={acceptAllFuzzy}>
+                  <CheckCheck size={13} />
+                  一键补回全部 {pendingFuzzy.length} 处
+                </button>
+              </div>
+            )}
 
             {manualFinalDraft !== null && (
               <div className="merge-bar" style={{ justifyContent: 'space-between' }}>
