@@ -12,7 +12,9 @@ import {
   FileSpreadsheet,
   FileText,
   GitMerge,
+  Pencil,
   Plus,
+  RotateCcw,
   Sparkles,
   Trash2,
   Undo2,
@@ -27,6 +29,7 @@ import {
   buildAntiDriftHeader,
   buildMaskedSpans,
   countEntityOccurrences,
+  DEFAULT_ANTI_DRIFT_TEMPLATE,
   maskText,
   mergeEntities,
   parseMoneyString,
@@ -123,6 +126,18 @@ export function MaskWorkbench({
     category: EntityCategory;
     target: EntityEntry;
   } | null>(null);
+  const [addingAliasForId, setAddingAliasForId] = useState<string | null>(null);
+  const [newAliasDraft, setNewAliasDraft] = useState('');
+  const [editingAlias, setEditingAlias] = useState<{ entityId: string; oldAlias: string; value: string } | null>(
+    null
+  );
+  const [editingEntityId, setEditingEntityId] = useState<string | null>(null);
+  const [editEntCanonical, setEditEntCanonical] = useState('');
+  const [editEntCategory, setEditEntCategory] = useState<EntityCategory>('org');
+  const [editEntPlaceholder, setEditEntPlaceholder] = useState('');
+  const [editMergeTargetId, setEditMergeTargetId] = useState('');
+  const [headerModalOpen, setHeaderModalOpen] = useState(false);
+  const [headerDraft, setHeaderDraft] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -142,7 +157,7 @@ export function MaskWorkbench({
 
   const occurrences = useMemo(() => countEntityOccurrences(spans), [spans]);
 
-  const { maskedText, excelScaledPreviewCount } = useMemo(() => {
+  const { maskedText, excelScaledPreviewCount, currentUsedEntityIds } = useMemo(() => {
     if (doc?.kind === 'xlsx' && doc.sheets && doc.sheets.length > 0) {
       const { maskedBody, usedEntityIds, scaledCells } = maskExcelSheetsToText(
         doc.sheets,
@@ -151,21 +166,37 @@ export function MaskWorkbench({
         scaleExcelNums
       );
       const header = project.antiDriftHeader
-        ? buildAntiDriftHeader(project.entities, project.moneyScale, usedEntityIds)
+        ? buildAntiDriftHeader(
+            project.entities,
+            project.moneyScale,
+            usedEntityIds,
+            project.antiDriftTemplate
+          )
         : '';
       return {
         maskedText: header + maskedBody,
         excelScaledPreviewCount: scaledCells,
+        currentUsedEntityIds: usedEntityIds,
       };
     }
     const res = maskText(text, project.entities, project.moneyScale, {
       includeHeader: project.antiDriftHeader,
+      headerTemplate: project.antiDriftTemplate,
     });
     return {
       maskedText: res.maskedText,
       excelScaledPreviewCount: 0,
+      currentUsedEntityIds: new Set(res.spans.map((s) => s.entityId)),
     };
-  }, [doc, text, project.entities, project.moneyScale, project.antiDriftHeader, scaleExcelNums]);
+  }, [
+    doc,
+    text,
+    project.entities,
+    project.moneyScale,
+    project.antiDriftHeader,
+    project.antiDriftTemplate,
+    scaleExcelNums,
+  ]);
 
   const findRelatedEntityForAlias = (term: string, category: EntityCategory): EntityEntry | null => {
     const clean = term.trim();
@@ -310,10 +341,103 @@ export function MaskWorkbench({
 
   const removeEntity = (entityId: string) => {
     setSelectedForMerge((prev) => prev.filter((id) => id !== entityId));
+    if (editingEntityId === entityId) setEditingEntityId(null);
     onUpdateProject({
       ...project,
       entities: project.entities.filter((e) => e.id !== entityId),
     });
+  };
+
+  const openEntityEditor = (ent: EntityEntry) => {
+    if (editingEntityId === ent.id) {
+      setEditingEntityId(null);
+      return;
+    }
+    setEditingEntityId(ent.id);
+    setEditEntCanonical(ent.canonical);
+    setEditEntCategory(ent.category);
+    setEditEntPlaceholder(ent.placeholder);
+    setEditMergeTargetId('');
+  };
+
+  const saveEntityEdit = (entityId: string) => {
+    const cleanCanon = editEntCanonical.trim();
+    const cleanPh = editEntPlaceholder.trim();
+    if (!cleanCanon) return;
+    onUpdateProject({
+      ...project,
+      entities: project.entities.map((e) => {
+        if (e.id !== entityId) return e;
+        return {
+          ...e,
+          canonical: cleanCanon,
+          category: editEntCategory,
+          placeholder: cleanPh || e.placeholder,
+          aliases: e.aliases.filter((a) => a !== cleanCanon),
+        };
+      }),
+    });
+    setEditingEntityId(null);
+    showNotice('ok', `已更新实体「${cleanCanon}」`);
+  };
+
+  const handleAddAliasesInline = (entityId: string) => {
+    const parts = newAliasDraft
+      .split(/[,，、;；]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) {
+      setAddingAliasForId(null);
+      setNewAliasDraft('');
+      return;
+    }
+    onUpdateProject({
+      ...project,
+      entities: project.entities.map((e) => {
+        if (e.id !== entityId) return e;
+        const merged = [...e.aliases];
+        for (const p of parts) {
+          if (p !== e.canonical && !merged.includes(p)) merged.push(p);
+        }
+        return { ...e, aliases: merged };
+      }),
+    });
+    setAddingAliasForId(null);
+    setNewAliasDraft('');
+    showNotice('ok', `已添加别名：${parts.join('、')}`);
+  };
+
+  const handleRemoveAlias = (entityId: string, alias: string) => {
+    onUpdateProject({
+      ...project,
+      entities: project.entities.map((e) =>
+        e.id === entityId ? { ...e, aliases: e.aliases.filter((a) => a !== alias) } : e
+      ),
+    });
+    showNotice('ok', `已移除别名「${alias}」`);
+  };
+
+  const handleCommitAliasEdit = () => {
+    if (!editingAlias) return;
+    const { entityId, oldAlias, value } = editingAlias;
+    const clean = value.trim();
+    setEditingAlias(null);
+    if (!clean) {
+      handleRemoveAlias(entityId, oldAlias);
+      return;
+    }
+    if (clean === oldAlias) return;
+    onUpdateProject({
+      ...project,
+      entities: project.entities.map((e) => {
+        if (e.id !== entityId) return e;
+        const nextAliases = e.aliases
+          .map((a) => (a === oldAlias ? clean : a))
+          .filter((a, idx, arr) => a !== e.canonical && arr.indexOf(a) === idx);
+        return { ...e, aliases: nextAliases };
+      }),
+    });
+    showNotice('ok', `已将别名「${oldAlias}」修改为「${clean}」`);
   };
 
   const toggleMergeSelect = (entityId: string) => {
@@ -411,7 +535,10 @@ export function MaskWorkbench({
             item.plainText,
             project.entities,
             project.moneyScale,
-            { includeHeader: project.antiDriftHeader }
+            {
+              includeHeader: project.antiDriftHeader,
+              headerTemplate: project.antiDriftTemplate,
+            }
           );
           zip.file(`${base}_已脱敏.md`, outMd);
         }
@@ -1044,15 +1171,219 @@ export function MaskWorkbench({
                               : '语义'}
                           </span>
                           <span className="mono">{count} 处</span>
-                          {ent.aliases.map((al) => (
-                            <span key={al} className="alias-chip">
-                              别名: {al}
+                          {ent.aliases.map((al) => {
+                            const isEditingThis =
+                              editingAlias?.entityId === ent.id && editingAlias.oldAlias === al;
+                            if (isEditingThis) {
+                              return (
+                                <input
+                                  key={al}
+                                  type="text"
+                                  className="alias-inline-input"
+                                  autoFocus
+                                  value={editingAlias.value}
+                                  onChange={(e) =>
+                                    setEditingAlias({ ...editingAlias, value: e.target.value })
+                                  }
+                                  onBlur={handleCommitAliasEdit}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleCommitAliasEdit();
+                                    if (e.key === 'Escape') setEditingAlias(null);
+                                  }}
+                                  aria-label={`编辑别名 ${al}`}
+                                />
+                              );
+                            }
+                            return (
+                              <span key={al} className="alias-chip">
+                                <button
+                                  type="button"
+                                  className="alias-chip-text"
+                                  title="点击修改此别名"
+                                  onClick={() =>
+                                    setEditingAlias({ entityId: ent.id, oldAlias: al, value: al })
+                                  }
+                                >
+                                  别名: {al}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="alias-chip-del"
+                                  title={`删除别名「${al}」`}
+                                  aria-label={`删除别名 ${al}`}
+                                  onClick={() => handleRemoveAlias(ent.id, al)}
+                                >
+                                  <X size={10} />
+                                </button>
+                              </span>
+                            );
+                          })}
+                          {addingAliasForId === ent.id ? (
+                            <span className="alias-add-inline">
+                              <input
+                                type="text"
+                                className="alias-inline-input"
+                                autoFocus
+                                placeholder="新别名，逗号分隔"
+                                value={newAliasDraft}
+                                onChange={(e) => setNewAliasDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddAliasesInline(ent.id);
+                                  }
+                                  if (e.key === 'Escape') {
+                                    setAddingAliasForId(null);
+                                    setNewAliasDraft('');
+                                  }
+                                }}
+                                aria-label={`为 ${ent.canonical} 新增别名`}
+                              />
+                              <button
+                                type="button"
+                                className="alias-add-confirm"
+                                title="确认添加"
+                                onClick={() => handleAddAliasesInline(ent.id)}
+                              >
+                                <Check size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className="alias-chip-del"
+                                title="取消"
+                                onClick={() => {
+                                  setAddingAliasForId(null);
+                                  setNewAliasDraft('');
+                                }}
+                              >
+                                <X size={11} />
+                              </button>
                             </span>
-                          ))}
+                          ) : (
+                            <button
+                              type="button"
+                              className="alias-add-btn"
+                              title={`为「${ent.canonical}」新增简称或别名`}
+                              onClick={() => {
+                                setAddingAliasForId(ent.id);
+                                setNewAliasDraft('');
+                              }}
+                            >
+                              + 别名
+                            </button>
+                          )}
                         </div>
+
+                        {editingEntityId === ent.id && (
+                          <div className="entity-inline-editor">
+                            <div className="entity-editor-row">
+                              <input
+                                type="text"
+                                className="input-field input-sm"
+                                style={{ flex: 1, minWidth: 110 }}
+                                placeholder="实体标准原文"
+                                value={editEntCanonical}
+                                onChange={(e) => setEditEntCanonical(e.target.value)}
+                                aria-label="编辑实体标准原文"
+                              />
+                              <CustomSelect
+                                size="sm"
+                                minWidth={84}
+                                maxWidth={96}
+                                ariaLabel="修改实体分类"
+                                value={editEntCategory}
+                                options={catSelectOptions}
+                                onChange={(v) => setEditEntCategory(v as EntityCategory)}
+                              />
+                            </div>
+                            <div className="entity-editor-row">
+                              <input
+                                type="text"
+                                className="input-field input-sm mono"
+                                style={{ flex: 1, minWidth: 100 }}
+                                placeholder="影子代号，如【公司A】"
+                                value={editEntPlaceholder}
+                                onChange={(e) => setEditEntPlaceholder(e.target.value)}
+                                aria-label="编辑实体影子代号"
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => saveEntityEdit(ent.id)}
+                              >
+                                <Check size={12} />
+                                保存
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-subtle btn-sm"
+                                onClick={() => setEditingEntityId(null)}
+                              >
+                                取消
+                              </button>
+                            </div>
+                            {project.entities.length > 1 && (
+                              <div className="entity-editor-row" style={{ paddingTop: 4, borderTop: '1px solid var(--line-soft)' }}>
+                                <CustomSelect
+                                  size="sm"
+                                  placement="up"
+                                  minWidth={150}
+                                  maxWidth={210}
+                                  ariaLabel="选择合并目标实体"
+                                  value={editMergeTargetId}
+                                  options={[
+                                    { value: '', label: '合并归入已有实体…' },
+                                    ...project.entities
+                                      .filter((other) => other.id !== ent.id)
+                                      .map((other) => ({
+                                        value: other.id,
+                                        label: `${other.canonical} (${other.placeholder})`,
+                                      })),
+                                  ]}
+                                  onChange={(v) => setEditMergeTargetId(v)}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-accent btn-sm"
+                                  disabled={!editMergeTargetId}
+                                  onClick={() => {
+                                    if (!editMergeTargetId) return;
+                                    const targetEnt = project.entities.find(
+                                      (o) => o.id === editMergeTargetId
+                                    );
+                                    const merged = mergeEntities(
+                                      project.entities,
+                                      editMergeTargetId,
+                                      [ent.id]
+                                    );
+                                    onUpdateProject({ ...project, entities: merged });
+                                    setEditingEntityId(null);
+                                    setEditMergeTargetId('');
+                                    showNotice(
+                                      'ok',
+                                      `已将「${ent.canonical}」合并归入「${targetEnt?.canonical || ''}」`
+                                    );
+                                  }}
+                                >
+                                  <GitMerge size={12} />
+                                  合并归入
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="entity-actions">
+                        <button
+                          type="button"
+                          className={`icon-btn ${editingEntityId === ent.id ? 'active' : ''}`}
+                          title="编辑实体名称、分类、代号或合并"
+                          aria-label={`编辑 ${ent.canonical}`}
+                          onClick={() => openEntityEditor(ent)}
+                        >
+                          <Pencil size={13} />
+                        </button>
                         <button
                           type="button"
                           className="icon-btn"
@@ -1220,18 +1551,33 @@ export function MaskWorkbench({
                 </label>
               </div>
 
-              <div className="export-opt-row">
-                <label className="switch-label">
-                  <input
-                    type="checkbox"
-                    className="toggle-switch"
-                    checked={project.antiDriftHeader}
-                    onChange={(e) =>
-                      onUpdateProject({ ...project, antiDriftHeader: e.target.checked })
-                    }
-                  />
-                  <span>复制时附带大模型防呆指令头</span>
-                </label>
+              <div className="export-opt-col">
+                <div className="export-opt-row">
+                  <label className="switch-label">
+                    <input
+                      type="checkbox"
+                      className="toggle-switch"
+                      checked={project.antiDriftHeader}
+                      onChange={(e) =>
+                        onUpdateProject({ ...project, antiDriftHeader: e.target.checked })
+                      }
+                    />
+                    <span>复制时附带大模型防呆指令头</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => {
+                      setHeaderDraft(project.antiDriftTemplate?.trim() || DEFAULT_ANTI_DRIFT_TEMPLATE);
+                      setHeaderModalOpen(true);
+                    }}
+                  >
+                    预览 / 编辑
+                  </button>
+                </div>
+                <span className="export-opt-hint">
+                  在脱敏稿开头自动附一段给大模型的嘱咐，防止它删掉【】或改歪代号导致还原失败。
+                </span>
               </div>
 
               {doc?.kind === 'xlsx' && project.moneyScale.enabled && (
@@ -1289,6 +1635,129 @@ export function MaskWorkbench({
           </div>
         </div>
       </div>
+
+      {headerModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="编辑大模型防呆指令头"
+          onClick={() => setHeaderModalOpen(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: 15.5 }}>大模型防呆指令头（说明与自定义）</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭"
+                onClick={() => setHeaderModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="panel-card-desc" style={{ margin: 0 }}>
+              开启后，点「复制脱敏稿」或导出 Markdown 时会在开头自动加上这段嘱咐，提醒外部大模型原样保留
+              <span className="mono">【公司A】</span> 等全角代号，避免写歪后还原漏掉。贴回「结果还原」时会自动剥离这段指令头，不会污染你的正文。
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-2)' }}>
+                  本项目指令头模板
+                </span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => setHeaderDraft((v) => `${v}{{代号清单}}`)}
+                  >
+                    + 插入 {'{{代号清单}}'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-subtle btn-sm"
+                    onClick={() => setHeaderDraft((v) => `${v}{{金额说明}}`)}
+                  >
+                    + 插入 {'{{金额说明}}'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setHeaderDraft(DEFAULT_ANTI_DRIFT_TEMPLATE)}
+                  >
+                    <RotateCcw size={12} />
+                    恢复默认
+                  </button>
+                </div>
+              </div>
+              <textarea
+                className="input-field mono"
+                rows={5}
+                style={{ width: '100%', padding: '10px 12px', fontSize: 12.5, lineHeight: 1.6, resize: 'vertical' }}
+                value={headerDraft}
+                onChange={(e) => setHeaderDraft(e.target.value)}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-2)' }}>
+                当前文档实时预览（仅列本文实际命中的代号）
+              </span>
+              <pre
+                className="mono"
+                style={{
+                  margin: 0,
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-recess)',
+                  border: '1px solid var(--line-soft)',
+                  fontSize: 12,
+                  lineHeight: 1.6,
+                  whiteSpace: 'pre-wrap',
+                  color: 'var(--text-2)',
+                  maxHeight: 150,
+                  overflowY: 'auto',
+                }}
+              >
+                {buildAntiDriftHeader(
+                  project.entities,
+                  project.moneyScale,
+                  currentUsedEntityIds,
+                  headerDraft
+                ).trim()}
+              </pre>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setHeaderModalOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  const clean = headerDraft.trim();
+                  const isDefault = !clean || clean === DEFAULT_ANTI_DRIFT_TEMPLATE;
+                  onUpdateProject({
+                    ...project,
+                    antiDriftTemplate: isDefault ? undefined : clean,
+                  });
+                  setHeaderModalOpen(false);
+                  showNotice('ok', isDefault ? '已恢复默认防呆指令头模板' : '已保存本项目自定义防呆指令头');
+                }}
+              >
+                <Check size={13} />
+                保存指令头
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AI_MODELS, getModelOption, localAiEngine } from '../core/aiEngine';
+import { OPEN_SOURCE_ATTRIBUTIONS } from '../core/attributions';
 import type { AiEngineState, AiMirrorMode, AiModelId } from '../core/types';
 
 interface AiModelPanelProps {
@@ -31,6 +32,7 @@ export function AiModelPanel({
   canRunScan,
 }: AiModelPanelProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showLicenses, setShowLicenses] = useState(false);
 
   if (!open) return null;
 
@@ -400,6 +402,57 @@ export function AiModelPanel({
                   清理本机全部模型缓存
                 </button>
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Open-Source Model Attributions & Licenses */}
+        <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 12 }}>
+          <button
+            type="button"
+            className="advanced-toggle"
+            aria-expanded={showLicenses}
+            onClick={() => setShowLicenses((v) => !v)}
+          >
+            <ChevronDown
+              size={14}
+              style={{
+                transform: showLicenses ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 160ms var(--ease)',
+              }}
+            />
+            <span>开源模型出处与许可协议</span>
+          </button>
+
+          {showLicenses && (
+            <div className="attribution-list" style={{ marginTop: 10 }}>
+              {OPEN_SOURCE_ATTRIBUTIONS.filter((a) => a.group === 'model').map((item) => (
+                <div key={item.name} className="attribution-item">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ color: 'var(--text)' }}>{item.role}</strong>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+                      {item.license}
+                    </span>
+                  </div>
+                  <div style={{ color: 'var(--text-2)', lineHeight: 1.5 }}>
+                    权重来源：
+                    <a href={item.url} target="_blank" rel="noreferrer">
+                      {item.name}
+                    </a>
+                    {item.upstreamUrl && item.upstreamName && (
+                      <>
+                        {' · 上游：'}
+                        <a href={item.upstreamUrl} target="_blank" rel="noreferrer">
+                          {item.upstreamName}
+                        </a>
+                      </>
+                    )}
+                  </div>
+                  {item.note && (
+                    <div style={{ color: 'var(--text-3)', lineHeight: 1.45 }}>{item.note}</div>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>

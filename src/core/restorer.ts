@@ -9,7 +9,7 @@ function escapeRegExp(s: string): string {
  * Strip our own anti-drift header if the user accidentally pasted it back from LLM output.
  */
 export function stripAntiDriftHeader(text: string): string {
-  return text.replace(/^【脱敏指令\s*·\s*请务必遵守】[\s\S]*?^---\s*\n+/m, '');
+  return text.replace(/^【脱敏指令[^】]*】[\s\S]*?^---\s*\n+/m, '');
 }
 
 /**

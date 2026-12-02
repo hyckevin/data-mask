@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Moon, Sparkles, Sun } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Moon, Sparkles, Sun, X } from 'lucide-react';
+import { OPEN_SOURCE_ATTRIBUTIONS } from '../core/attributions';
 import { BrandIcon } from './BrandIcon';
 
 interface HomePageProps {
@@ -79,6 +80,7 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
   const [fuzzyConfirmed, setFuzzyConfirmed] = useState(false);
   const [activeLayer, setActiveLayer] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [showCredits, setShowCredits] = useState(false);
 
   const moneyDisplay = scaleOn ? '¥1,920 万' : '【金额1】';
 
@@ -433,7 +435,10 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
             <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>data-mask</span>
             <span>· 纯本地零上传职场文档脱敏工作台</span>
           </div>
-          <div style={{ display: 'flex', gap: 18 }}>
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-subtle btn-sm" onClick={() => setShowCredits(true)}>
+              开源致谢与协议
+            </button>
             <button type="button" className="btn btn-subtle btn-sm" onClick={onEnterWorkbench}>
               打开工作台
             </button>
@@ -443,6 +448,59 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
           </div>
         </footer>
       </main>
+
+      {showCredits && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="开源模型与组件致谢"
+          onClick={() => setShowCredits(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: 15.5 }}>开源模型与核心组件致谢</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭"
+                onClick={() => setShowCredits(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="panel-card-desc" style={{ margin: 0 }}>
+              data-mask 的本地文档解析与离线中文 AI 能力基于以下开源模型与基础组件构建，全部遵循各自开源协议并在本地浏览器运行：
+            </p>
+            <div className="attribution-list">
+              {OPEN_SOURCE_ATTRIBUTIONS.map((item) => (
+                <div key={item.name} className="attribution-item">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <a href={item.url} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
+                      {item.name}
+                    </a>
+                    <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
+                      {item.license}
+                    </span>
+                  </div>
+                  <div style={{ color: 'var(--text-2)' }}>
+                    {item.role}
+                    {item.upstreamUrl && item.upstreamName && (
+                      <>
+                        {' · 上游：'}
+                        <a href={item.upstreamUrl} target="_blank" rel="noreferrer">
+                          {item.upstreamName}
+                        </a>
+                      </>
+                    )}
+                  </div>
+                  {item.note && <div style={{ color: 'var(--text-3)', lineHeight: 1.45 }}>{item.note}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

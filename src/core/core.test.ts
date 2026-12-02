@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
+import { OPEN_SOURCE_ATTRIBUTIONS } from './attributions';
 import {
   cleanAiEntity,
   detectLayer1,
@@ -15,7 +16,7 @@ import {
   syncDetectionsToEntities,
   unscaleMoneyText,
 } from './masker';
-import { analyzeRestore } from './restorer';
+import { analyzeRestore, stripAntiDriftHeader } from './restorer';
 import {
   applyGlossaryToProject,
   createEmptyProject,
@@ -470,5 +471,30 @@ describe('data-mask core engine', () => {
     expect(pairs.length).toBe(1);
     expect(pairs[0].fullPerson.canonical).toBe('林若溪');
     expect(pairs[0].titlePerson.canonical).toBe('林经理');
+  });
+
+  it('v0.7 regression: supports custom anti-drift header templates, clean restore stripping, and open-source attributions', () => {
+    const entities = syncDetectionsToEntities(
+      [
+        { start: 0, end: 10, text: '星海智造科技有限公司', category: 'org', source: 'manual', confidence: 1 },
+      ],
+      []
+    );
+    const customTpl = '【脱敏指令 · 定制】\n请严格保持原代号{{金额说明}}。\n{{代号清单}}\n---';
+    const { maskedText } = maskText(
+      '与星海智造科技有限公司签约。',
+      entities,
+      { enabled: true, factor: 1.5 },
+      { includeHeader: true, headerTemplate: customTpl }
+    );
+    expect(maskedText).toContain('【脱敏指令 · 定制】');
+    expect(maskedText).toContain('代号清单：【公司A】');
+    expect(maskedText).toContain('文中金额已按固定比例缩放');
+    expect(stripAntiDriftHeader(maskedText)).toBe('与【公司A】签约。');
+
+    // Open-source attribution registry includes both AI models with URLs
+    const models = OPEN_SOURCE_ATTRIBUTIONS.filter((a) => a.group === 'model');
+    expect(models.length).toBe(2);
+    expect(models.every((m) => m.url.startsWith('https://'))).toBe(true);
   });
 });

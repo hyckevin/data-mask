@@ -266,11 +266,19 @@ export function buildMaskedSpans(
   return accepted.sort((a, b) => a.start - b.start);
 }
 
+export const DEFAULT_ANTI_DRIFT_TEMPLATE = [
+  '【脱敏指令 · 请务必遵守】',
+  '以下内容中的全角方括号代号代表真实商业实体，请原样保留（不要删除【】、不要加空格、不要翻译或改写顺序）{{金额说明}}。',
+  '{{代号清单}}',
+  '---',
+].join('\n');
+
 /** Build anti-drift LLM prompt instruction header (scoped to actually-used tokens when provided) */
 export function buildAntiDriftHeader(
   entities: EntityEntry[],
   moneyScale: MoneyScaleConfig,
-  usedEntityIds?: Set<string>
+  usedEntityIds?: Set<string>,
+  customTemplate?: string
 ): string {
   const activeTokens = entities
     .filter(
@@ -287,13 +295,12 @@ export function buildAntiDriftHeader(
     ? '；文中金额已按固定比例缩放，可直接参与占比与同比计算，请保留原币种和单位格式'
     : '';
 
-  return [
-    '【脱敏指令 · 请务必遵守】',
-    `以下内容中的全角方括号代号代表真实商业实体，请原样保留（不要删除【】、不要加空格、不要翻译或改写顺序）${moneyNote}。`,
-    tokenLine,
-    '---',
-    '',
-  ].join('\n');
+  const tpl = customTemplate?.trim() ? customTemplate.trim() : DEFAULT_ANTI_DRIFT_TEMPLATE;
+  const rendered = tpl
+    .replace(/\{\{代号清单\}\}/g, tokenLine)
+    .replace(/\{\{金额说明\}\}/g, moneyNote);
+
+  return `${rendered}\n\n`;
 }
 
 /** Apply masking to plain text and optionally prepend anti-drift header */
@@ -301,7 +308,7 @@ export function maskText(
   text: string,
   entities: EntityEntry[],
   moneyScale: MoneyScaleConfig,
-  options: { includeHeader?: boolean } = {}
+  options: { includeHeader?: boolean; headerTemplate?: string } = {}
 ): { maskedText: string; spans: TextSpan[] } {
   const spans = buildMaskedSpans(text, entities, moneyScale);
   let out = '';
@@ -314,7 +321,7 @@ export function maskText(
 
   const usedIds = new Set(spans.map((s) => s.entityId));
   const maskedText = options.includeHeader
-    ? buildAntiDriftHeader(entities, moneyScale, usedIds) + out
+    ? buildAntiDriftHeader(entities, moneyScale, usedIds, options.headerTemplate) + out
     : out;
 
   return { maskedText, spans };

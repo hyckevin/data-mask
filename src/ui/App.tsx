@@ -681,6 +681,19 @@ export function App() {
     updateGlossary(glossary.filter((g) => g.id !== id));
   };
 
+  const handleUpdateGlossaryEntry = (
+    id: string,
+    canonical: string,
+    aliases: string[],
+    category: EntityCategory
+  ) => {
+    updateGlossary(
+      glossary.map((g) =>
+        g.id === id ? { ...g, canonical, aliases, category, updatedAt: Date.now() } : g
+      )
+    );
+  };
+
   const handleImportGlossaryJson = (entries: ReusableGlossaryEntry[]) => {
     const merged = [...glossary];
     for (const item of entries) {
@@ -889,19 +902,19 @@ export function App() {
             projects={projects}
             activeProject={activeProject}
             glossary={glossary}
-            aiState={aiState}
             onSelectProject={setActiveProjectId}
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
+            onUpdateProject={updateActiveProject}
             onImportDecryptedProject={handleImportDecryptedProject}
             onAddGlossaryEntry={handleAddGlossaryEntry}
+            onUpdateGlossaryEntry={handleUpdateGlossaryEntry}
             onRemoveGlossaryEntry={handleRemoveGlossaryEntry}
             onPromoteProjectToGlossary={handlePromoteProjectToGlossary}
             onApplyGlossaryToActiveProject={handleApplyGlossaryToActiveProject}
             onImportGlossaryJson={handleImportGlossaryJson}
             onWipeAll={handleWipeAll}
-            onOpenAiPanel={() => setAiPanelOpen(true)}
           />
         )}
       </main>

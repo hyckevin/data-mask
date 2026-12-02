@@ -3,9 +3,9 @@
 | 字段 | 内容 |
 | :--- | :--- |
 | **作者** | Kevin |
-| **版本** | v0.6.1 |
+| **版本** | v0.7 |
 | **更新日期** | 2026-12-02 |
-| **迭代次数** | 8 |
+| **迭代次数** | 9 |
 
 ## 简介
 `data-mask` 是一款运行在浏览器本地的职场文档隐私脱敏与一键还原工作台。它采用「钛灰精密仪」暗室私密视觉语言，在本地内存中完成纯文本 / Markdown、Word（`.docx`）、Excel（`.xlsx`）和文字版 PDF（`.pdf`）的敏感实体识别与可逆替换（内置「规则引擎 + 中文商业专精轻快档 + 浏览器本地 Qwen2.5 WebGPU 大模型深度档」多级识别引擎），让用户放心把脱敏稿交给外部大模型，再将大模型回复或改写文档一键还原回真实敏感内容。全部处理零上传，支持断网验真。
@@ -33,3 +33,10 @@
 - 可选两级本地中文 AI 引擎：
   - **轻快档（默认推荐）**：基于 `@huggingface/transformers` 在独立 Web Worker 中离线运行约 98 MB 简体中文商业专精模型（CLUENER2020 量化版），所有设备通用、秒级扫描；
   - **深度档（WebGPU 本地大模型）**：基于 `@mlc-ai/web-llm` 分片流式加载约 840 MB 的 `Qwen2.5-1.5B` 本地大模型（30 分片支持续传，运行库本地托管），附严格原文逐字回查防编造护栏，缓存后支持完全断网运行。
+
+### 开源模型与组件致谢
+| 名称 | 用途 | 开源协议 / 出处 |
+| :--- | :--- | :--- |
+| [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) & [MLC 量化版](https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC) | 深度档本地大模型 | **Apache-2.0** |
+| [DrDavidH/firm-redact-uer-cluener2020-int8](https://huggingface.co/DrDavidH/firm-redact-uer-cluener2020-int8) | 轻快档中文商业专精引擎 | 上游权重 [uer/roberta-base-finetuned-cluener2020-chinese](https://huggingface.co/uer/roberta-base-finetuned-cluener2020-chinese) 未单独附 LICENSE（训练框架 [UER-py](https://github.com/dbiir/UER-py) 为 Apache-2.0，数据集 [CLUENER2020](https://github.com/CLUEbenchmark/CLUENER2020)） |
+| `@huggingface/transformers` / `@mlc-ai/web-llm` / `pdfjs-dist` / `jszip` | 浏览器本地推理与文档解析 | Apache-2.0 / MIT |

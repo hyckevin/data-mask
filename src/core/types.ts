@@ -53,6 +53,8 @@ export interface ProjectWorkspace {
   moneyScale: MoneyScaleConfig;
   customRules: CustomWordRule[];
   antiDriftHeader: boolean;
+  /** Optional custom template for the LLM anti-drift instruction header */
+  antiDriftTemplate?: string;
   /** Optional: detect & mask specific calendar dates (YYYY年MM月DD日 / YYYY-MM-DD), default false */
   maskDates?: boolean;
   docHistory: DocHistoryRecord[];

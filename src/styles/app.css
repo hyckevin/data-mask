@@ -1429,13 +1429,183 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
 .alias-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
+  gap: 3px;
+  padding: 1px 5px 1px 7px;
   border-radius: 3px;
   background: var(--bg-recess);
   border: 1px solid var(--line-soft);
   color: var(--text-2);
   font-size: 11px;
+}
+
+.alias-chip-text {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.alias-chip-text:hover {
+  color: var(--accent);
+}
+
+.alias-chip-del,
+.alias-add-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  padding: 0;
+}
+
+.alias-chip-del:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.alias-add-confirm:hover {
+  color: var(--trust);
+  background: var(--trust-soft);
+}
+
+.alias-add-btn {
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.alias-add-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.alias-add-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.alias-inline-input {
+  width: 112px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  border-radius: 3px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+
+.entity-inline-editor {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-recess);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.entity-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.export-opt-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.export-opt-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.45;
+  padding-left: 2px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 14, 18, 0.72);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-panel {
+  width: min(560px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.vault-section-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  padding: 4px 2px 0;
+}
+
+.vault-proj-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--bg-recess);
+  border: 1px solid var(--line-soft);
+}
+
+.attribution-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.attribution-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-recess);
+  border: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.attribution-item a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .src-badge {
