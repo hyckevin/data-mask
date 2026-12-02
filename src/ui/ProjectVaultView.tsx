@@ -159,6 +159,11 @@ export function ProjectVaultView({
     setEditGlTerm(g.canonical);
     setEditGlAliases(g.aliases.join(', '));
     setEditGlCat(g.category);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-glossary-editor="${g.id}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   };
 
   const saveEditGlossary = (id: string) => {
@@ -617,6 +622,7 @@ export function ProjectVaultView({
                       return (
                         <div
                           key={g.id}
+                          data-glossary-editor={g.id}
                           className="entity-inline-editor"
                           style={{ width: '100%', marginTop: 0 }}
                         >
@@ -625,6 +631,7 @@ export function ProjectVaultView({
                               type="text"
                               className="input-field input-sm"
                               style={{ width: 180 }}
+                              autoFocus
                               value={editGlTerm}
                               onChange={(e) => setEditGlTerm(e.target.value)}
                               placeholder="标准全称"

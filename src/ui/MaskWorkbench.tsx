@@ -142,8 +142,25 @@ export function MaskWorkbench({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const leftDocBodyRef = useRef<HTMLDivElement>(null);
+  const entityListRef = useRef<HTMLDivElement>(null);
   const locateCursorRef = useRef<Record<string, number>>({});
   const pulseTimerRef = useRef<number | null>(null);
+
+  const scrollEntityIntoListView = (entityId: string) => {
+    requestAnimationFrame(() => {
+      const list = entityListRef.current;
+      if (!list) return;
+      const row = list.querySelector<HTMLElement>(`[data-entity-row="${entityId}"]`);
+      if (!row) return;
+      const listRect = list.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      if (rowRect.bottom > listRect.bottom - 8) {
+        list.scrollBy({ top: rowRect.bottom - listRect.bottom + 14, behavior: 'smooth' });
+      } else if (rowRect.top < listRect.top + 8) {
+        list.scrollBy({ top: rowRect.top - listRect.top - 10, behavior: 'smooth' });
+      }
+    });
+  };
   const doc = useMemo(
     () => docs.find((d) => d.id === activeDocId) || docs[0] || null,
     [docs, activeDocId]
@@ -358,6 +375,7 @@ export function MaskWorkbench({
     setEditEntCategory(ent.category);
     setEditEntPlaceholder(ent.placeholder);
     setEditMergeTargetId('');
+    scrollEntityIntoListView(ent.id);
   };
 
   const saveEntityEdit = (entityId: string) => {
@@ -1082,7 +1100,7 @@ export function MaskWorkbench({
             )}
 
             {/* Entity List */}
-            <div className="entity-list">
+            <div ref={entityListRef} className="entity-list">
               {filteredEntities.length === 0 ? (
                 <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>
                   当前暂无命中实体。导入文档、载入样例或在下方手动添加敏感词。
@@ -1101,6 +1119,7 @@ export function MaskWorkbench({
                   return (
                     <div
                       key={ent.id}
+                      data-entity-row={ent.id}
                       className={`entity-row ent-${ent.category} ${
                         hoveredEntityId === ent.id ? 'linked' : ''
                       } ${ent.enabled ? '' : 'disabled'}`}
@@ -1267,6 +1286,7 @@ export function MaskWorkbench({
                               onClick={() => {
                                 setAddingAliasForId(ent.id);
                                 setNewAliasDraft('');
+                                scrollEntityIntoListView(ent.id);
                               }}
                             >
                               + 别名
@@ -1281,6 +1301,7 @@ export function MaskWorkbench({
                                 type="text"
                                 className="input-field input-sm"
                                 style={{ flex: 1, minWidth: 110 }}
+                                autoFocus
                                 placeholder="实体标准原文"
                                 value={editEntCanonical}
                                 onChange={(e) => setEditEntCanonical(e.target.value)}
