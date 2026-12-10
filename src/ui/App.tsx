@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Cpu, Info, Moon, RefreshCw, Sun } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
 import { initAnalytics, trackComplete, trackStart } from '../core/analytics';
 import { getDesktopBridge, type DesktopOtaState } from '../core/desktopBridge';
@@ -34,6 +34,7 @@ import type {
 } from '../core/types';
 import { AiModelPanel } from './AiModelPanel';
 import { BrandIcon } from './BrandIcon';
+import { AboutModal } from './BrandSignature';
 import { CustomSelect } from './CustomSelect';
 import { DesktopUpdateModal } from './DesktopUpdateModal';
 import { HomePage } from './HomePage';
@@ -148,6 +149,7 @@ export function App() {
   const desktopBridge = useMemo(() => getDesktopBridge(), []);
   const [otaState, setOtaState] = useState<DesktopOtaState | null>(null);
   const [otaModalOpen, setOtaModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
 
   const [page, setPage] = useState<'home' | 'app'>(() => {
     if (isDemoBoot || isEmbedMode || desktopBridge) return 'app';
@@ -920,6 +922,15 @@ export function App() {
               <button
                 type="button"
                 className="icon-btn"
+                title="关于 data-mask 与开源协议"
+                aria-label="关于 data-mask"
+                onClick={() => setAboutModalOpen(true)}
+              >
+                <Info size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
                 title={theme === 'daylight' ? '切换至暗室深色主题' : '切换至晴空浅色主题'}
                 aria-label={theme === 'daylight' ? '切换至深色主题' : '切换至浅色主题'}
                 onClick={toggleTheme}
@@ -1008,6 +1019,8 @@ export function App() {
           />
         )}
       </main>
+
+      <AboutModal open={aboutModalOpen} onClose={() => setAboutModalOpen(false)} />
 
       <AiModelPanel
         open={aiPanelOpen}
