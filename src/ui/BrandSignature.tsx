@@ -217,7 +217,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             <BrandIcon size={20} />
             <strong style={{ fontSize: 15.5 }}>关于 data-mask</strong>
             <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-              {desktopBridge ? `v0.9.1 · 桌面端 v${desktopBridge.shellVersion}` : 'v0.9.1'}
+              {desktopBridge ? `v0.9.2 · 桌面端 v${desktopBridge.shellVersion}` : 'v0.9.2'}
             </span>
           </div>
           <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
@@ -227,6 +227,9 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
 
         <p className="panel-card-desc" style={{ margin: 0 }}>
           纯本地零上传的职场文档脱敏与大模型结果一键还原工作台。所有文档解析、实体识别、加密字典与还原均在本机完成，支持断网验真。
+        </p>
+        <p className="panel-card-desc" style={{ margin: 0, fontSize: 12.5, color: 'var(--text-3)' }}>
+          隐私与统计说明：在线网页版仅做匿名访问与脱敏 / 还原 / 导出次数统计（绝不采集文档内容、敏感词与文件名）；macOS 离线客户端与本地源码运行均为物理 0 外连、0 统计。
         </p>
 
         <div className="about-brand-card">

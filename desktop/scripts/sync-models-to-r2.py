@@ -11,6 +11,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -18,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_R2_SECRETS = pathlib.Path.home() / "r2-releases.json"
+DEFAULT_R2_SECRETS = os.environ.get("DATA_MASK_R2_SECRETS", "")
 DEFAULT_PUBLIC_URL = "https://files.aigcto.cc"
 
 FAST_REPO = "DrDavidH/firm-redact-uer-cluener2020-int8"
@@ -189,7 +190,7 @@ def main() -> int:
     parser.add_argument("--tiers", default="fast,deep", help="Comma-separated tiers: fast,deep")
     parser.add_argument("--hf-base", default="https://hf-mirror.com", help="Source HF base URL")
     parser.add_argument("--local-fast-dir", default="", help="Optional local dir for fast model files")
-    parser.add_argument("--r2-json", default=str(DEFAULT_R2_SECRETS), help="R2 secrets JSON path or '-' for stdin")
+    parser.add_argument("--r2-json", default=DEFAULT_R2_SECRETS, help="R2 secrets JSON path (or env DATA_MASK_R2_SECRETS) or '-' for stdin")
     parser.add_argument("--dry-run", action="store_true", help="Inspect and print upload plan without uploading")
     args = parser.parse_args()
 
@@ -200,8 +201,11 @@ def main() -> int:
 
     if args.r2_json == "-":
         r2_cfg = json.loads(sys.stdin.read())
-    else:
+    elif args.r2_json:
         r2_cfg = json.loads(pathlib.Path(args.r2_json).read_text(encoding="utf-8"))
+    else:
+        print("Error: pass --r2-json <path|-> or set DATA_MASK_R2_SECRETS", file=sys.stderr)
+        return 1
 
     public_url = r2_cfg.get("publicUrl", DEFAULT_PUBLIC_URL).rstrip("/")
     endpoint = r2_cfg["endpoint"]

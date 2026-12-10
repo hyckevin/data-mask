@@ -4,7 +4,7 @@
  * 严格遵循两条铁律：
  * 1. macOS 离线客户端（window.__APP_DESKTOP__.isDesktop）内 100% 静音，绝不外发任何统计请求；
  * 2. 网页端（datamask.aigcto.cc）开启 4 道防脏数据闸门（本地开发静音 / 站长免统计 / 爬虫拦截 / 去重防抖），
- *    只发送不含任何敏感原文与文件名的短标量属性，统一汇聚到 analytics-dashboard 产品数据页。
+ *    只发送不含任何敏感原文与文件名的短标量属性，用于统计匿名访问与功能使用次数。
  */
 import { isDesktopApp } from './desktopBridge';
 

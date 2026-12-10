@@ -1,6 +1,6 @@
 /**
  * data-mask macOS 离线客户端 OTA 与 R2 模型源配置
- * 私钥安全保存在本机 local-ota-signing-key.pem（绝不入库）
+ * 签名私钥由发布方离线安全保管（绝不入库）
  */
 export const OTA_ORIGIN = 'https://datamask.aigcto.cc';
 export const OTA_MANIFEST_URL = `${OTA_ORIGIN}/ota/manifest.json`;

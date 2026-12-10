@@ -1,7 +1,13 @@
 {
   "name": "data-mask",
-  "version": "0.9.1",
-  "private": true,
+  "version": "0.9.2",
+  "license": "MIT",
+  "description": "Local-first workplace document redaction and one-click restoration workbench for LLMs.",
+  "homepage": "https://datamask.aigcto.cc",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hyckevin/data-mask.git"
+  },
   "type": "module",
   "scripts": {
     "predev": "node scripts/copy-ort.mjs",
