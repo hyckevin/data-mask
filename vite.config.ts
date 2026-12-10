@@ -1,9 +1,30 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+/**
+ * Inject self-hosted Umami script ONLY for production web builds when VITE_UMAMI_WEBSITE_ID is set.
+ * Local dev and offline desktop builds omit the script completely (0 external requests).
+ */
+function injectWebAnalyticsPlugin(): Plugin {
+  return {
+    name: 'inject-web-analytics',
+    transformIndexHtml(html) {
+      const isDesktopBuild = process.env.VITE_DESKTOP_OFFLINE === '1';
+      const siteId = (process.env.VITE_UMAMI_WEBSITE_ID || '').trim();
+      if (isDesktopBuild || !siteId || html.includes('/_a/script.js')) {
+        return html;
+      }
+      return html.replace(
+        '</head>',
+        `    <script defer src="/_a/script.js" data-website-id="${siteId}"></script>\n  </head>`
+      );
+    },
+  };
+}
 
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), injectWebAnalyticsPlugin()],
   server: {
     host: '127.0.0.1',
     port: 5173,

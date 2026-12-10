@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { trackComplete, trackExport, trackStart } from '../core/analytics';
 import { DEMO_LLM_REPLY } from '../core/demoData';
 import { restoreDocxBuffer } from '../core/docxProcessor';
 import { analyzeRestore, stripAntiDriftHeader } from '../core/restorer';
@@ -138,6 +139,8 @@ export function RestoreWorkbench({
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(effectiveFinalText);
       }
+      trackComplete('restore');
+      trackExport('copy');
       setFeedback({
         kind: 'ok',
         text: manualFinalDraft !== null ? '已复制自定义终稿内容' : '已复制还原后的真实内容',
@@ -152,6 +155,8 @@ export function RestoreWorkbench({
     setPendingExportAction(null);
     const blob = new Blob([effectiveFinalText], { type: 'text/markdown;charset=utf-8' });
     downloadBlob(blob, `${project.name}_已还原.md`);
+    trackComplete('restore');
+    trackExport('md');
     setFeedback({
       kind: 'ok',
       text: manualFinalDraft !== null ? '已导出自定义终稿 Markdown 文档' : '已导出还原后的 Markdown 文档',
@@ -182,6 +187,7 @@ export function RestoreWorkbench({
     try {
       const buffer = await file.arrayBuffer();
       if (lower.endsWith('.docx')) {
+        trackStart('restore');
         const { blob, restoredCount, fuzzyCount } = await restoreDocxBuffer(
           buffer,
           project.entities,
@@ -189,6 +195,8 @@ export function RestoreWorkbench({
           includeFuzzyOnFile
         );
         downloadBlob(blob, `${baseName}_已还原.docx`);
+        trackComplete('restore');
+        trackExport('docx');
         setFeedback({
           kind: 'ok',
           text: `已保排版还原 Word（共回填 ${restoredCount} 处，含检出变形代号 ${fuzzyCount} 处）`,
@@ -197,6 +205,7 @@ export function RestoreWorkbench({
       }
 
       if (lower.endsWith('.xlsx')) {
+        trackStart('restore');
         const { blob, restoredCount, unscaledCells } = await restoreXlsxBuffer(
           buffer,
           project.entities,
@@ -207,6 +216,8 @@ export function RestoreWorkbench({
           }
         );
         downloadBlob(blob, `${baseName}_已还原.xlsx`);
+        trackComplete('restore');
+        trackExport('xlsx');
         setFeedback({
           kind: 'ok',
           text: `已保排版还原 Excel（文本回填 ${restoredCount} 处，数值除回原值 ${unscaledCells} 格）`,
@@ -444,7 +455,9 @@ export function RestoreWorkbench({
                 onChange={(e) => {
                   const nextVal = e.target.value;
                   onChangeLlmText(nextVal);
-                  if (!nextVal.trim()) {
+                  if (nextVal.trim()) {
+                    trackStart('restore');
+                  } else {
                     onChangeAcceptedOverrides({});
                   }
                   setManualFinalDraft(null);

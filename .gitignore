@@ -4,7 +4,7 @@
 # Dependencies & Build
 node_modules/
 dist/
-build/
+/build/
 .vite/
 public/ort/
 public/mlc/
@@ -23,3 +23,9 @@ public/mlc/
 .local-run/
 tmp/
 .gstack/
+
+# Desktop offline build outputs
+desktop/node_modules/
+desktop/staged/
+desktop/release/
+desktop/build/icon-source.png

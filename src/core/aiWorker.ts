@@ -60,10 +60,12 @@ let loadedNerPipeline: FastNerPipeline | null = null;
 let loadedMlcEngine: MlcEngineLike | null = null;
 let loadedModelId: AiModelId | null = null;
 let loadedDevice: 'webgpu' | 'wasm' = 'wasm';
-let selectedMirror: 'hf-mirror' | 'hf' | 'bundled' | 'cache' = 'bundled';
+let selectedMirror: 'hf-mirror' | 'hf' | 'bundled' | 'r2' | 'cache' = 'bundled';
 let selectedLatencyMs: number | undefined;
 let isVerified = false;
 const cancelledRequests = new Set<string>();
+
+const R2_MODELS_BASE = 'https://files.aigcto.cc/models/';
 
 const MIRROR_HOSTS: Record<'hf-mirror' | 'hf', string> = {
   'hf-mirror': 'https://hf-mirror.com/',
@@ -463,6 +465,26 @@ async function probeBundledLocalModel(modelId: AiModelId, probeFile: string): Pr
   }
 }
 
+async function probeR2Model(modelId: AiModelId, probeFile: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const resp = await fetch(`${R2_MODELS_BASE}${modelId}/resolve/main/${probeFile}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as Record<string, unknown>;
+    if (!json || typeof json !== 'object') return null;
+    return R2_MODELS_BASE;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): Promise<void> {
   if (
     loadedModelId === modelId &&
@@ -485,72 +507,115 @@ async function ensureModelLoaded(modelId: AiModelId, mirrorMode: AiMirrorMode): 
   }
 
   const probeFile = modelId === DEEP_MODEL_ID ? 'mlc-chat-config.json' : 'config.json';
+  const originHost = typeof self !== 'undefined' && self.location ? self.location.hostname : '';
+  const isLocalLoopback = originHost === '127.0.0.1' || originHost === 'localhost';
 
-  // 1. Check browser Cache API FIRST — never re-download if this model is already cached under any host!
-  const cachedHost =
-    modelId === FAST_MODEL_ID
-      ? await findCachedRemoteHost(modelId, 'transformers-cache')
-      : await findCachedRemoteHost(modelId, 'webllm/model');
+  // 1. In Desktop / loopback mode, prefer local disk /models/ FIRST (permanently downloaded by Electron main process!)
+  //    On Web, check Browser Cache API FIRST so existing users never re-download!
+  let resolvedRemoteHost: string | null = null;
 
-  let resolvedRemoteHost: string | null = cachedHost;
+  if (isLocalLoopback) {
+    const localDiskBase = await probeBundledLocalModel(modelId, probeFile);
+    if (localDiskBase) {
+      resolvedRemoteHost = localDiskBase;
+      selectedMirror = 'cache';
+      selectedLatencyMs = undefined;
+      self.postMessage({ type: 'mirror_selected', activeMirror: 'cache', latencyMs: undefined });
+      self.postMessage({
+        type: 'progress',
+        status: 'downloading',
+        progress: 25,
+        file: '命中本机磁盘已下载模型，正在离线载入…',
+      });
+    }
+  }
 
-  if (cachedHost) {
-    selectedMirror = 'cache';
-    selectedLatencyMs = undefined;
-    self.postMessage({
-      type: 'mirror_selected',
-      activeMirror: 'cache',
-      latencyMs: undefined,
-    });
-    self.postMessage({
-      type: 'progress',
-      status: 'downloading',
-      progress: 25,
-      file: '命中本机已缓存模型，正在离线载入…',
-    });
-  } else {
-    // 2. Not cached yet: prefer same-origin /models/ (Cloudflare CDN / local bundled, zero CORS, fast!)
-    const bundledModelsBase = await probeBundledLocalModel(modelId, probeFile);
-    if (bundledModelsBase) {
-      resolvedRemoteHost = bundledModelsBase;
-      selectedMirror = 'bundled';
+  if (!resolvedRemoteHost) {
+    const cachedHost =
+      modelId === FAST_MODEL_ID
+        ? await findCachedRemoteHost(modelId, 'transformers-cache')
+        : await findCachedRemoteHost(modelId, 'webllm/model');
+
+    if (cachedHost) {
+      resolvedRemoteHost = cachedHost;
+      selectedMirror = 'cache';
       selectedLatencyMs = undefined;
       self.postMessage({
         type: 'mirror_selected',
-        activeMirror: 'bundled',
+        activeMirror: 'cache',
+        latencyMs: undefined,
+      });
+      self.postMessage({
+        type: 'progress',
+        status: 'downloading',
+        progress: 25,
+        file: '命中本机已缓存模型，正在离线载入…',
+      });
+    }
+  }
+
+  if (!resolvedRemoteHost) {
+    // 2. Web or uncached: try Cloudflare R2 edge mirror first (zero egress, fast worldwide)
+    const r2Base = isLocalLoopback ? null : await probeR2Model(modelId, probeFile);
+    if (r2Base) {
+      resolvedRemoteHost = r2Base;
+      selectedMirror = 'r2';
+      selectedLatencyMs = undefined;
+      self.postMessage({
+        type: 'mirror_selected',
+        activeMirror: 'r2',
         latencyMs: undefined,
       });
       self.postMessage({
         type: 'progress',
         status: 'downloading',
         progress: 12,
-        file: '已接入本站高速节点，正在缓存至本机浏览器…',
-      });
-    } else if (mirrorMode === 'auto') {
-      self.postMessage({
-        type: 'progress',
-        status: 'probing',
-        progress: 4,
-        file: '正在自动测速并匹配最快下载线路…',
-      });
-      const probe = await probeBestMirror(modelId);
-      selectedMirror = probe.mirror;
-      selectedLatencyMs = probe.latencyMs;
-      resolvedRemoteHost = MIRROR_HOSTS[probe.mirror];
-      self.postMessage({
-        type: 'mirror_selected',
-        activeMirror: selectedMirror,
-        latencyMs: selectedLatencyMs,
+        file: '已接入 R2 全球加速节点，正在缓存至本机浏览器…',
       });
     } else {
-      selectedMirror = mirrorMode;
-      selectedLatencyMs = undefined;
-      resolvedRemoteHost = MIRROR_HOSTS[mirrorMode];
-      self.postMessage({
-        type: 'mirror_selected',
-        activeMirror: selectedMirror,
-        latencyMs: undefined,
-      });
+      // 3. Fallback to same-origin /models/ (bundled on origin server)
+      const bundledModelsBase = await probeBundledLocalModel(modelId, probeFile);
+      if (bundledModelsBase) {
+        resolvedRemoteHost = bundledModelsBase;
+        selectedMirror = 'bundled';
+        selectedLatencyMs = undefined;
+        self.postMessage({
+          type: 'mirror_selected',
+          activeMirror: 'bundled',
+          latencyMs: undefined,
+        });
+        self.postMessage({
+          type: 'progress',
+          status: 'downloading',
+          progress: 12,
+          file: '已接入本站高速节点，正在缓存至本机浏览器…',
+        });
+      } else if (mirrorMode === 'auto') {
+        self.postMessage({
+          type: 'progress',
+          status: 'probing',
+          progress: 4,
+          file: '正在自动测速并匹配最快下载线路…',
+        });
+        const probe = await probeBestMirror(modelId);
+        selectedMirror = probe.mirror;
+        selectedLatencyMs = probe.latencyMs;
+        resolvedRemoteHost = MIRROR_HOSTS[probe.mirror];
+        self.postMessage({
+          type: 'mirror_selected',
+          activeMirror: selectedMirror,
+          latencyMs: selectedLatencyMs,
+        });
+      } else {
+        selectedMirror = mirrorMode;
+        selectedLatencyMs = undefined;
+        resolvedRemoteHost = MIRROR_HOSTS[mirrorMode];
+        self.postMessage({
+          type: 'mirror_selected',
+          activeMirror: selectedMirror,
+          latencyMs: undefined,
+        });
+      }
     }
   }
 

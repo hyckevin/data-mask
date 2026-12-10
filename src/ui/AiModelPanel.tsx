@@ -217,6 +217,8 @@ export function AiModelPanel({
                     (
                     {aiState.activeMirror === 'cache'
                       ? '本机已缓存'
+                      : aiState.activeMirror === 'r2'
+                      ? 'R2 全球加速'
                       : aiState.activeMirror === 'bundled'
                       ? '本站高速节点'
                       : aiState.activeMirror === 'hf-mirror'

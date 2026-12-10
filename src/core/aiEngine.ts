@@ -1,3 +1,4 @@
+import { getDesktopBridge } from './desktopBridge';
 import type {
   AiEngineState,
   AiMirrorMode,
@@ -227,6 +228,10 @@ export class LocalAiEngine {
 
   /** Abort an ongoing model probe/download/verify and cleanly reset worker */
   cancelDownload() {
+    const desktop = getDesktopBridge();
+    if (desktop?.models) {
+      desktop.models.cancelDownload().catch(() => {});
+    }
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -262,6 +267,8 @@ export class LocalAiEngine {
         const label =
           data.activeMirror === 'cache'
             ? '本机已缓存模型'
+            : data.activeMirror === 'r2'
+            ? 'R2 全球加速节点'
             : data.activeMirror === 'bundled'
             ? '本站高速节点'
             : data.activeMirror === 'hf-mirror'
@@ -292,7 +299,9 @@ export class LocalAiEngine {
           msg = data.file || `正在从本机缓存载入${opt.shortBadge}（${data.progress}%）`;
         } else {
           const mirrorTag =
-            this.state.activeMirror === 'bundled'
+            this.state.activeMirror === 'r2'
+              ? 'R2 全球加速节点'
+              : this.state.activeMirror === 'bundled'
               ? '本站高速节点'
               : this.state.activeMirror === 'hf-mirror'
               ? '国内加速线路'
@@ -417,13 +426,64 @@ export class LocalAiEngine {
     return worker;
   }
 
+  private async ensureDesktopModelOnDisk(): Promise<void> {
+    const desktop = getDesktopBridge();
+    if (!desktop?.models) return;
+    const opt = getModelOption(this.state.modelId);
+    const modelsState = await desktop.models.getState();
+    if (modelsState[opt.tier]?.installed) return;
+
+    this.emit({
+      status: 'downloading',
+      activeMirror: 'r2',
+      progress: 4,
+      message: `正在从 R2 高速节点下载${opt.shortBadge}到本机应用目录…`,
+    });
+
+    const unsub = desktop.models.onProgress((p) => {
+      if (p.tier !== opt.tier) return;
+      if (p.status === 'downloading') {
+        const mbDetail =
+          p.downloadedBytes && p.totalBytes
+            ? ` · ${Math.round(p.downloadedBytes / 1048576)} / ${Math.round(p.totalBytes / 1048576)} MB`
+            : p.file
+            ? ` · ${p.file}`
+            : '';
+        this.emit({
+          status: 'downloading',
+          activeMirror: 'r2',
+          progress: Math.max(5, Math.min(92, p.progress)),
+          message: `正在从 R2 高速节点下载${opt.shortBadge}（${p.progress}%${mbDetail}）`,
+        });
+      }
+    });
+
+    try {
+      await desktop.models.downloadModel(opt.tier);
+    } finally {
+      unsub();
+    }
+  }
+
   async init(): Promise<void> {
+    try {
+      await this.ensureDesktopModelOnDisk();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '模型下载中断';
+      if (msg.includes('取消')) {
+        this.emit({ status: 'idle', progress: 0, message: '已取消下载，可继续使用规则模式。' });
+        return;
+      }
+      this.emit({ status: 'error', message: msg });
+      throw err;
+    }
+
     const worker = this.ensureWorker();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     this.emit({
       status: 'probing',
       progress: 2,
-      message: '正在自动检测网络环境，匹配最快下载线路…',
+      message: '正在载入本地 AI 引擎并执行自检…',
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -442,6 +502,7 @@ export class LocalAiEngine {
 
   async detect(text: string): Promise<RawDetection[]> {
     if (!text.trim()) return [];
+    await this.ensureDesktopModelOnDisk();
     const worker = this.ensureWorker();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     this.activeDetectRequestId = requestId;
@@ -470,6 +531,10 @@ export class LocalAiEngine {
   }
 
   async clearCache(): Promise<void> {
+    const desktop = getDesktopBridge();
+    if (desktop?.models) {
+      await desktop.models.removeModel('all').catch(() => {});
+    }
     const worker = this.ensureWorker();
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     await new Promise<void>((resolve, reject) => {

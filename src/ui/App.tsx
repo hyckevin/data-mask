@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu, Moon, Sun } from 'lucide-react';
+import { Cpu, Moon, RefreshCw, Sun } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
+import { initAnalytics, trackComplete, trackStart } from '../core/analytics';
+import { getDesktopBridge, type DesktopOtaState } from '../core/desktopBridge';
 import {
   createDemoWorkspace,
   DEMO_DOCUMENT_FILENAME,
@@ -33,6 +35,7 @@ import type {
 import { AiModelPanel } from './AiModelPanel';
 import { BrandIcon } from './BrandIcon';
 import { CustomSelect } from './CustomSelect';
+import { DesktopUpdateModal } from './DesktopUpdateModal';
 import { HomePage } from './HomePage';
 import { MaskWorkbench } from './MaskWorkbench';
 import { ProjectVaultView } from './ProjectVaultView';
@@ -142,8 +145,12 @@ export function App() {
   }, [isDemoBoot]);
 
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const desktopBridge = useMemo(() => getDesktopBridge(), []);
+  const [otaState, setOtaState] = useState<DesktopOtaState | null>(null);
+  const [otaModalOpen, setOtaModalOpen] = useState(false);
+
   const [page, setPage] = useState<'home' | 'app'>(() => {
-    if (isDemoBoot || isEmbedMode) return 'app';
+    if (isDemoBoot || isEmbedMode || desktopBridge) return 'app';
     return initialSession?.page || 'home';
   });
   const [projects, setProjects] = useState<ProjectWorkspace[]>(() => [
@@ -209,6 +216,34 @@ export function App() {
       // ignore
     }
   }, [theme]);
+
+  // Initialize web-only product-analytics (100% no-op in desktop client and local dev)
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
+  // Desktop OTA bridge: subscribe state & report healthy boot after 1.5s
+  useEffect(() => {
+    if (!desktopBridge) return;
+    let mounted = true;
+    desktopBridge.ota
+      .getState()
+      .then((s) => {
+        if (mounted) setOtaState(s);
+      })
+      .catch(() => {});
+    const unsub = desktopBridge.ota.onStateChange((s) => {
+      if (mounted) setOtaState(s);
+    });
+    const healthTimer = window.setTimeout(() => {
+      desktopBridge.ota.markHealthy().catch(() => {});
+    }, 1500);
+    return () => {
+      mounted = false;
+      unsub();
+      window.clearTimeout(healthTimer);
+    };
+  }, [desktopBridge]);
 
   // Always scroll to top when switching between landing page & workbench or main tabs
   useEffect(() => {
@@ -459,6 +494,7 @@ export function App() {
 
   const handleAddDocuments = (newDocs: ParsedDocument[]) => {
     if (newDocs.length === 0) return;
+    trackStart('mask');
     setDocsByProject((prev) => ({
       ...prev,
       [activeProject.id]: [...(prev[activeProject.id] || []), ...newDocs],
@@ -485,6 +521,9 @@ export function App() {
       ...nextProj,
       docHistory: [...newHistory, ...nextProj.docHistory].slice(0, 30),
     });
+    if (nextProj.entities.length > 0) {
+      trackComplete('mask');
+    }
 
     // If local AI is already cached & verified and auto-scan is enabled, run background supplement scan
     const aiSnap = localAiEngine.getState();
@@ -540,7 +579,12 @@ export function App() {
       }));
     }
     if (nextText.trim().length > 0) {
-      updateActiveProject(runLayer1OnText(nextText, activeProject));
+      trackStart('mask');
+      const nextProj = runLayer1OnText(nextText, activeProject);
+      updateActiveProject(nextProj);
+      if (nextProj.entities.length > 0) {
+        trackComplete('mask');
+      }
     }
   };
 
@@ -573,6 +617,7 @@ export function App() {
   };
 
   const handleLoadDemo = () => {
+    trackStart('demo');
     const demoProj = createDemoWorkspace();
     setProjects((prev) => {
       const exists = prev.some((p) => p.id === demoProj.id);
@@ -603,6 +648,7 @@ export function App() {
     openPanelOnError = true
   ) => {
     if (!text.trim()) return;
+    const t0 = performance.now();
     try {
       const aiDets = await localAiEngine.detect(text);
       const latestProj = projectsRef.current.find((p) => p.id === targetProjectId);
@@ -613,6 +659,7 @@ export function App() {
       const combined = resolveOverlaps([...layer1Dets, ...aiDets]);
       const nextEntities = syncDetectionsToEntities(combined, latestProj.entities);
       updateActiveProject({ ...latestProj, entities: nextEntities });
+      trackComplete('ai_scan', performance.now() - t0);
     } catch {
       if (openPanelOnError) setAiPanelOpen(true);
     }
@@ -824,11 +871,52 @@ export function App() {
             <>
               <div
                 className="status-chip mono"
-                title="文档解析、识别、加密与还原均在本机浏览器完成，0 KB 上传服务器；原文仅暂存本标签页会话，关闭标签页即自动销毁"
+                title={
+                  desktopBridge
+                    ? '离线桌面客户端：物理断网锁已开启，0 埋点、0 静默外连；仅主动点击更新或下载模型时联网'
+                    : '文档解析、识别、加密与还原均在本机浏览器完成，0 KB 上传服务器；原文仅暂存本标签页会话，关闭标签页即自动销毁'
+                }
               >
                 <span className="status-dot" />
-                <span>{isOnline ? '纯本地 · 关页即焚' : '已断网 · 关页即焚'}</span>
+                <span>
+                  {desktopBridge
+                    ? '离线客户端 · 物理断网'
+                    : isOnline
+                    ? '纯本地 · 关页即焚'
+                    : '已断网 · 关页即焚'}
+                </span>
               </div>
+              {desktopBridge && otaState && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    otaState.status === 'ready'
+                      ? 'btn-accent'
+                      : otaState.status === 'available' || otaState.status === 'shell-update'
+                      ? 'btn-primary'
+                      : 'btn-ghost'
+                  }`}
+                  onClick={() => {
+                    if (otaState.status === 'ready') {
+                      desktopBridge.ota.reloadToLatest().catch(() => {});
+                    } else {
+                      setOtaModalOpen(true);
+                    }
+                  }}
+                  title="检查或应用离线客户端签名增量热更新"
+                >
+                  <RefreshCw size={13} />
+                  <span>
+                    {otaState.status === 'ready'
+                      ? '更新已就绪 · 点击刷新'
+                      : otaState.status === 'downloading'
+                      ? `更新 ${otaState.progress ?? 0}%`
+                      : otaState.status === 'available'
+                      ? '有新版本'
+                      : '检查更新'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-btn"
@@ -928,6 +1016,29 @@ export function App() {
         onRunScan={handleRunAiScan}
         canRunScan={Boolean(activeDoc?.plainText.trim())}
       />
+
+      {desktopBridge && otaState && (
+        <DesktopUpdateModal
+          open={otaModalOpen}
+          onClose={() => setOtaModalOpen(false)}
+          otaState={otaState}
+          onCheckNow={() => {
+            desktopBridge.ota.checkForUpdates({ autoInstall: false }).catch(() => {});
+          }}
+          onDownloadAndInstall={() => {
+            desktopBridge.ota.downloadAndInstall().catch(() => {});
+          }}
+          onReloadToLatest={() => {
+            desktopBridge.ota.reloadToLatest().catch(() => {});
+          }}
+          onSetUpdateMode={(mode) => {
+            desktopBridge.ota.setUpdateMode(mode).catch(() => {});
+          }}
+          onOpenShellDownload={() => {
+            desktopBridge.ota.openShellDownload().catch(() => {});
+          }}
+        />
+      )}
     </div>
   );
 }

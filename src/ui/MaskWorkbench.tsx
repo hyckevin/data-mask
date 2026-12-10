@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
+import { trackExport } from '../core/analytics';
 import { findSameSurnameTitlePairs } from '../core/detector';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
@@ -479,6 +480,7 @@ export function MaskWorkbench({
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(maskedText);
       }
+      trackExport('copy');
       showNotice(
         'ok',
         project.antiDriftHeader ? '已复制脱敏文本（含防呆指令头）' : '已复制脱敏文本'
@@ -499,6 +501,7 @@ export function MaskWorkbench({
           project.moneyScale
         );
         downloadBlob(blob, `${baseName}_已脱敏.docx`);
+        trackExport('docx');
         showNotice('ok', `已导出保排版 Word（替换 ${replacedCount} 处，字体与表格完整保留）`);
         return;
       }
@@ -511,6 +514,7 @@ export function MaskWorkbench({
           scaleExcelNums
         );
         downloadBlob(blob, `${baseName}_已脱敏.xlsx`);
+        trackExport('xlsx');
         showNotice(
           'ok',
           `已导出保排版 Excel（文本替换 ${replacedCount} 处，缩放数值 ${scaledCells} 格，公式已标记重算）`
@@ -520,6 +524,7 @@ export function MaskWorkbench({
 
       const blob = new Blob([maskedText], { type: 'text/markdown;charset=utf-8' });
       downloadBlob(blob, `${baseName}_已脱敏.md`);
+      trackExport('md');
       showNotice('ok', '已导出结构化脱敏 Markdown 文件');
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '导出失败');
@@ -563,6 +568,7 @@ export function MaskWorkbench({
       }
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       downloadBlob(zipBlob, `${project.name}_批量脱敏_${docs.length}份.zip`);
+      trackExport('zip');
       showNotice('ok', `已按同一套项目字典批量打包导出 ${docs.length} 份脱敏文档`);
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '批量打包失败');

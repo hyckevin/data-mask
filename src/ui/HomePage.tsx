@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Moon, Sparkles, Sun, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Download, Moon, Sparkles, Sun, X } from 'lucide-react';
+import { buildDownloadUrl, DESKTOP_RELEASE_VERSION, trackDownload } from '../core/analytics';
 import { OPEN_SOURCE_ATTRIBUTIONS } from '../core/attributions';
+import { isDesktopApp } from '../core/desktopBridge';
 import { BrandIcon } from './BrandIcon';
 
 interface HomePageProps {
@@ -81,6 +83,9 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
   const [activeLayer, setActiveLayer] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showCredits, setShowCredits] = useState(false);
+  const desktopMode = isDesktopApp();
+  const macPrimaryUrl = buildDownloadUrl({ platform: 'macos', mirror: 'auto' });
+  const macCnUrl = buildDownloadUrl({ platform: 'macos', mirror: 'cn' });
 
   const moneyDisplay = scaleOn ? '¥1,920 万' : '【金额1】';
 
@@ -140,7 +145,42 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
               <Sparkles size={15} color="var(--accent)" />
               <span>载入虚构样例体验</span>
             </button>
+            {!desktopMode && (
+              <a
+                href={macPrimaryUrl}
+                className="btn btn-ghost btn-lg"
+                style={{ textDecoration: 'none' }}
+                onClick={() =>
+                  trackDownload({
+                    platform: 'macos',
+                    version: DESKTOP_RELEASE_VERSION,
+                    mirror: 'auto',
+                  })
+                }
+              >
+                <Download size={15} color="var(--trust)" />
+                <span>下载 macOS 离线客户端</span>
+              </a>
+            )}
           </div>
+          {!desktopMode && (
+            <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-3)' }}>
+              Apple Silicon 独立离线版（物理断网锁 + 免重装热更新）·{' '}
+              <a
+                href={macCnUrl}
+                style={{ color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+                onClick={() =>
+                  trackDownload({
+                    platform: 'macos',
+                    version: DESKTOP_RELEASE_VERSION,
+                    mirror: 'cn',
+                  })
+                }
+              >
+                下载慢？切换备用线路
+              </a>
+            </div>
+          )}
 
           {/* Interactive Dual-Layer Preview */}
           <div className={`home-deck-wrap ${deckMode === 'restore' ? 'restored' : ''}`}>

@@ -16,6 +16,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { trackExport } from '../core/analytics';
 import { DEFAULT_ANTI_DRIFT_TEMPLATE } from '../core/masker';
 import { exportEncryptedVault, importEncryptedVault } from '../core/storage';
 import { CATEGORY_META } from '../core/types';
@@ -118,6 +119,7 @@ export function ProjectVaultView({
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportPass('');
+      trackExport('dmvault');
       setNotice({ kind: 'ok', text: `已为项目「${activeProject.name}」导出密码加密备份` });
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : '导出失败' });
