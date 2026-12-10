@@ -217,7 +217,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             <BrandIcon size={20} />
             <strong style={{ fontSize: 15.5 }}>关于 data-mask</strong>
             <span className="mono" style={{ fontSize: 11, color: 'var(--text-3)' }}>
-              {desktopBridge ? `v0.9.2 · 桌面端 v${desktopBridge.shellVersion}` : 'v0.9.2'}
+              {desktopBridge ? `v0.9.3 · 桌面端 v${desktopBridge.shellVersion}` : 'v0.9.3'}
             </span>
           </div>
           <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>

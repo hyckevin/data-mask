@@ -1,6 +1,6 @@
 {
   "name": "@data-mask/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "main": "electron/main.mjs",
@@ -16,6 +16,7 @@
   "build": {
     "appId": "cc.aigcto.datamask",
     "productName": "data-mask",
+    "afterPack": "./scripts/adhoc-sign.cjs",
     "npmRebuild": false,
     "nodeGypRebuild": false,
     "directories": {

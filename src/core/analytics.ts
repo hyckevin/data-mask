@@ -17,7 +17,7 @@ const BOT_UA_RE =
   /HeadlessChrome|PhantomJS|Lighthouse|Playwright|Puppeteer|Baiduspider|Googlebot|Bingbot|Bytespider|GPTBot|ClaudeBot|OAI-SearchBot|YandexBot|Sogou|curl\/|python-requests|Go-http-client/i;
 const MOBILE_UA_RE = /Android|iPhone|iPad|iPod|OpenHarmony|Mobile/i;
 
-export const DESKTOP_RELEASE_VERSION = '1.0.0';
+export const DESKTOP_RELEASE_VERSION = '1.0.1';
 
 interface QueuedEvent {
   name: string;
