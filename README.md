@@ -3,10 +3,10 @@
 | 字段 | 内容 |
 | :--- | :--- |
 | **作者** | Kevin（黄凯文AI落地） |
-| **版本** | v0.9.3 |
+| **版本** | v0.9.4 |
 | **开源协议** | [MIT](./LICENSE) |
-| **更新日期** | 2026-12-10 |
-| **迭代次数** | 18 |
+| **更新日期** | 2026-12-11 |
+| **迭代次数** | 19 |
 
 - **在线网页版（即开即用）**：[https://datamask.aigcto.cc](https://datamask.aigcto.cc)
 - **macOS 离线桌面客户端（Apple Silicon `.dmg`）**：[立即下载](https://dl.aigcto.cc/d/data-mask/macos)

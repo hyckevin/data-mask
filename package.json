@@ -1,6 +1,6 @@
 {
   "name": "data-mask",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "license": "MIT",
   "description": "Local-first workplace document redaction and one-click restoration workbench for LLMs.",
   "homepage": "https://datamask.aigcto.cc",

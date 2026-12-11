@@ -235,6 +235,7 @@ function createWindow() {
     if (
       url.startsWith('https://huggingface.co/') ||
       url.startsWith('https://github.com/') ||
+      url.startsWith('https://www.xiaohongshu.com/') ||
       TRUSTED_EXTERNAL_PREFIXES.some((p) => url.startsWith(p))
     ) {
       shell.openExternal(url);

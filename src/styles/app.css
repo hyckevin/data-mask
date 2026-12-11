@@ -1031,6 +1031,14 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
   background: rgba(89, 179, 127, 0.1);
 }
 
+.brand-sig-xhs:hover,
+.brand-sig-xhs:focus-visible,
+.brand-sig-xhs.active {
+  color: var(--text-1);
+  border-color: rgba(229, 86, 102, 0.55);
+  background: rgba(229, 86, 102, 0.1);
+}
+
 .about-brand-card {
   padding: 12px 14px;
   border-radius: var(--radius);
@@ -1089,6 +1097,26 @@ input[type="checkbox"]:not(.raw-cb):checked::before {
   margin-top: 3px;
   font-size: 11px;
   color: var(--text-3);
+}
+
+.brand-qr-link {
+  margin-top: 8px;
+  padding-top: 7px;
+  width: 100%;
+  border-top: 1px solid var(--line-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  text-decoration: none;
+  transition: color 140ms var(--ease);
+}
+
+.brand-qr-link:hover {
+  color: var(--text-1);
+  text-decoration: none;
 }
 
 @keyframes brandQrFade {
