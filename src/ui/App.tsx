@@ -9,6 +9,11 @@ import {
   DEMO_DOCUMENT_TEXT,
   DEMO_LLM_REPLY,
 } from '../core/demoData';
+import {
+  mergeBulkTermsIntoEntities,
+  mergeBulkTermsIntoGlossary,
+  parseBulkSensitiveTerms,
+} from '../core/bulkImport';
 import { detectLayer1, resolveOverlaps } from '../core/detector';
 import { syncDetectionsToEntities } from '../core/masker';
 import { analyzeRestore } from '../core/restorer';
@@ -27,6 +32,7 @@ import type {
   AiEngineState,
   EntityCategory,
   EntityEntry,
+  ExcelNumericSnapshot,
   ParsedDocument,
   ProjectWorkspace,
   RestoreOverride,
@@ -55,6 +61,8 @@ interface SerializedDoc {
   kind: ParsedDocument['kind'];
   plainText: string;
   sheets?: ParsedDocument['sheets'];
+  hiddenReport?: ParsedDocument['hiddenReport'];
+  importWarnings?: ParsedDocument['importWarnings'];
   createdAt: number;
   rawBufferBase64?: string;
 }
@@ -66,6 +74,7 @@ interface SessionSnapshot {
   docsByProject: Record<string, SerializedDoc[]>;
   activeDocByProject: Record<string, string | null>;
   llmTextByProject: Record<string, string>;
+  excelSnapshotsByProject?: Record<string, ExcelNumericSnapshot[]>;
 }
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {
@@ -108,6 +117,8 @@ function hydrateDocsMap(raw: Record<string, SerializedDoc[]> | undefined): Recor
       kind: d.kind,
       plainText: d.plainText || '',
       sheets: d.sheets,
+      hiddenReport: d.hiddenReport,
+      importWarnings: d.importWarnings,
       createdAt: d.createdAt || Date.now(),
       rawBuffer: d.rawBufferBase64 ? base64ToArrayBuffer(d.rawBufferBase64) : undefined,
     }));
@@ -187,6 +198,11 @@ export function App() {
 
   // Global cross-project reusable glossary
   const [glossary, setGlossary] = useState<ReusableGlossaryEntry[]>([]);
+
+  // Session-only Excel exact numeric snapshots (survives F5 via sessionStorage, wiped on tab close, never stored in IndexedDB)
+  const [excelSnapshotsByProject, setExcelSnapshotsByProject] = useState<
+    Record<string, ExcelNumericSnapshot[]>
+  >(() => initialSession?.excelSnapshotsByProject || {});
 
   // Per-project isolated LLM reply & fuzzy acceptance state
   const [llmTextByProject, setLlmTextByProject] = useState<Record<string, string>>(() => {
@@ -290,6 +306,8 @@ export function App() {
           kind: d.kind,
           plainText: d.plainText,
           sheets: d.sheets,
+          hiddenReport: d.hiddenReport,
+          importWarnings: d.importWarnings,
           createdAt: d.createdAt,
           rawBufferBase64:
             includeBuffers && d.rawBuffer && d.rawBuffer.byteLength <= MAX_SESSION_BUFFER_BYTES
@@ -308,6 +326,7 @@ export function App() {
         docsByProject: serializeDocs(true),
         activeDocByProject,
         llmTextByProject,
+        excelSnapshotsByProject,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
     } catch {
@@ -320,13 +339,23 @@ export function App() {
           docsByProject: serializeDocs(false),
           activeDocByProject,
           llmTextByProject,
+          excelSnapshotsByProject,
         };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(lightSnapshot));
       } catch {
         // ignore quota error
       }
     }
-  }, [isDemoBoot, page, activeTab, activeProjectId, docsByProject, activeDocByProject, llmTextByProject]);
+  }, [
+    isDemoBoot,
+    page,
+    activeTab,
+    activeProjectId,
+    docsByProject,
+    activeDocByProject,
+    llmTextByProject,
+    excelSnapshotsByProject,
+  ]);
 
   // Warn before accidental tab close when unsaved in-session docs or restore drafts exist
   useEffect(() => {
@@ -694,9 +723,52 @@ export function App() {
     if (!isDemoBoot) deleteProject(id).catch(() => {});
   };
 
-  const handleImportDecryptedProject = (proj: ProjectWorkspace) => {
+  const handleRecordExcelSnapshot = (snapshot: ExcelNumericSnapshot) => {
+    const pid = snapshot.projectId || activeProject.id;
+    setExcelSnapshotsByProject((prev) => {
+      const existing = (prev[pid] || []).filter((s) => s.snapshotId !== snapshot.snapshotId);
+      return { ...prev, [pid]: [{ ...snapshot, projectId: pid }, ...existing].slice(0, 20) };
+    });
+  };
+
+  const handleBulkImportEntities = (rawText: string, defaultCategory: EntityCategory) => {
+    const parsed = parseBulkSensitiveTerms(rawText, defaultCategory);
+    if (parsed.length === 0) return { addedCount: 0, mergedCount: 0 };
+    const { entities, addedCount, mergedCount } = mergeBulkTermsIntoEntities(
+      activeProject.entities,
+      parsed
+    );
+    if (addedCount > 0 || mergedCount > 0) {
+      updateActiveProject({ ...activeProject, entities });
+    }
+    return { addedCount, mergedCount };
+  };
+
+  const handleBulkImportGlossary = (rawText: string, defaultCategory: EntityCategory) => {
+    const parsed = parseBulkSensitiveTerms(rawText, defaultCategory);
+    if (parsed.length === 0) return { addedCount: 0, mergedCount: 0 };
+    const { glossary: nextGlossary, addedCount, mergedCount } = mergeBulkTermsIntoGlossary(
+      glossary,
+      parsed
+    );
+    if (addedCount > 0 || mergedCount > 0) {
+      updateGlossary(nextGlossary);
+    }
+    return { addedCount, mergedCount };
+  };
+
+  const handleImportDecryptedProject = (
+    proj: ProjectWorkspace,
+    excelSnapshots?: ExcelNumericSnapshot[]
+  ) => {
     setProjects((prev) => [proj, ...prev]);
     setActiveProjectId(proj.id);
+    if (excelSnapshots && excelSnapshots.length > 0) {
+      setExcelSnapshotsByProject((prev) => ({
+        ...prev,
+        [proj.id]: excelSnapshots.map((s) => ({ ...s, projectId: proj.id })),
+      }));
+    }
     if (!isDemoBoot) saveProject(proj).catch(() => {});
   };
 
@@ -777,6 +849,7 @@ export function App() {
     setGlossary([]);
     setLlmTextByProject({});
     setRestoreOverridesByProject({});
+    setExcelSnapshotsByProject({});
     if (!isDemoBoot) saveProject(fresh).catch(() => {});
   };
 
@@ -985,6 +1058,8 @@ export function App() {
             onPromoteToGlossary={handlePromoteEntityToGlossary}
             onRunAiScan={handleRunAiScan}
             onOpenAiPanel={() => setAiPanelOpen(true)}
+            onRecordExcelSnapshot={handleRecordExcelSnapshot}
+            onBulkImportEntities={handleBulkImportEntities}
           />
         )}
 
@@ -995,6 +1070,7 @@ export function App() {
             onChangeLlmText={setActiveLlmText}
             acceptedOverrides={activeRestoreOverrides}
             onChangeAcceptedOverrides={setActiveRestoreOverrides}
+            excelSnapshots={excelSnapshotsByProject[activeProject.id] || []}
           />
         )}
 
@@ -1003,6 +1079,7 @@ export function App() {
             projects={projects}
             activeProject={activeProject}
             glossary={glossary}
+            activeExcelSnapshots={excelSnapshotsByProject[activeProject.id] || []}
             onSelectProject={setActiveProjectId}
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
@@ -1010,6 +1087,7 @@ export function App() {
             onUpdateProject={updateActiveProject}
             onImportDecryptedProject={handleImportDecryptedProject}
             onAddGlossaryEntry={handleAddGlossaryEntry}
+            onBulkImportGlossary={handleBulkImportGlossary}
             onUpdateGlossaryEntry={handleUpdateGlossaryEntry}
             onRemoveGlossaryEntry={handleRemoveGlossaryEntry}
             onPromoteProjectToGlossary={handlePromoteProjectToGlossary}

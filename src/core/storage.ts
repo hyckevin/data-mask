@@ -1,5 +1,5 @@
 import { generateSafeScaleFactor, nextPlaceholder } from './masker';
-import type { EntityEntry, ProjectWorkspace, ReusableGlossaryEntry } from './types';
+import type { EntityEntry, ExcelNumericSnapshot, ProjectWorkspace, ReusableGlossaryEntry } from './types';
 
 const DB_NAME = 'data-mask-local-vault';
 const DB_VERSION = 2;
@@ -71,7 +71,10 @@ export async function loadAllProjects(): Promise<ProjectWorkspace[]> {
 }
 
 export async function saveProject(project: ProjectWorkspace): Promise<void> {
-  const updated: ProjectWorkspace = { ...project, updatedAt: Date.now() };
+  // Enforce 1A privacy rule: never persist raw Excel numeric snapshots into IndexedDB / localStorage
+  const sanitized = { ...(project as ProjectWorkspace & { _sessionExcelSnapshots?: unknown }) };
+  delete sanitized._sessionExcelSnapshots;
+  const updated: ProjectWorkspace = { ...sanitized, updatedAt: Date.now() };
   const db = await openVaultDb();
   if (!db) {
     const list = await loadAllProjects();
@@ -290,7 +293,11 @@ async function deriveAesKey(
   );
 }
 
-export async function exportEncryptedVault(project: ProjectWorkspace, password: string): Promise<string> {
+export async function exportEncryptedVault(
+  project: ProjectWorkspace,
+  password: string,
+  excelSnapshots?: ExcelNumericSnapshot[]
+): Promise<string> {
   if (!password || password.length < 4) {
     throw new Error('加密密码至少需要 4 位字符');
   }
@@ -301,7 +308,11 @@ export async function exportEncryptedVault(project: ProjectWorkspace, password: 
   crypto.getRandomValues(iv);
 
   const key = await deriveAesKey(password, salt, iterations);
-  const plainBytes = new TextEncoder().encode(JSON.stringify(project));
+  const payload =
+    excelSnapshots && excelSnapshots.length > 0
+      ? { ...project, _sessionExcelSnapshots: excelSnapshots }
+      : project;
+  const plainBytes = new TextEncoder().encode(JSON.stringify(payload));
   const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainBytes);
 
   const envelope: EncryptedVaultEnvelope = {
@@ -317,7 +328,10 @@ export async function exportEncryptedVault(project: ProjectWorkspace, password: 
   return JSON.stringify(envelope, null, 2);
 }
 
-export async function importEncryptedVault(jsonText: string, password: string): Promise<ProjectWorkspace> {
+export async function importEncryptedVaultWithSnapshots(
+  jsonText: string,
+  password: string
+): Promise<{ project: ProjectWorkspace; excelSnapshots: ExcelNumericSnapshot[] }> {
   let envelope: EncryptedVaultEnvelope;
   try {
     envelope = JSON.parse(jsonText) as EncryptedVaultEnvelope;
@@ -335,16 +349,35 @@ export async function importEncryptedVault(jsonText: string, password: string): 
 
   try {
     const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
-    const parsed = JSON.parse(new TextDecoder().decode(plainBuf)) as ProjectWorkspace;
+    const parsed = JSON.parse(new TextDecoder().decode(plainBuf)) as ProjectWorkspace & {
+      _sessionExcelSnapshots?: ExcelNumericSnapshot[];
+    };
     if (!parsed || !Array.isArray(parsed.entities)) {
       throw new Error('解密后的数据结构不完整');
     }
+    const newId = `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const rawSnapshots = Array.isArray(parsed._sessionExcelSnapshots) ? parsed._sessionExcelSnapshots : [];
+    const excelSnapshots: ExcelNumericSnapshot[] = rawSnapshots
+      .filter((s) => s && typeof s.snapshotId === 'string' && s.cells && typeof s.cells === 'object')
+      .map((s) => ({ ...s, projectId: newId }));
+
+    const cleanProject = { ...parsed };
+    delete cleanProject._sessionExcelSnapshots;
+
     return {
-      ...parsed,
-      id: `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-      updatedAt: Date.now(),
+      project: {
+        ...cleanProject,
+        id: newId,
+        updatedAt: Date.now(),
+      },
+      excelSnapshots,
     };
   } catch {
     throw new Error('解密失败：密码错误或备份文件已被篡改');
   }
+}
+
+export async function importEncryptedVault(jsonText: string, password: string): Promise<ProjectWorkspace> {
+  const { project } = await importEncryptedVaultWithSnapshots(jsonText, password);
+  return project;
 }

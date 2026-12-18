@@ -16,7 +16,12 @@ import { DEMO_LLM_REPLY } from '../core/demoData';
 import { restoreDocxBuffer } from '../core/docxProcessor';
 import { analyzeRestore, stripAntiDriftHeader } from '../core/restorer';
 import { restoreXlsxBuffer } from '../core/xlsxProcessor';
-import type { ProjectWorkspace, RestoreMatch, RestoreOverride } from '../core/types';
+import type {
+  ExcelNumericSnapshot,
+  ProjectWorkspace,
+  RestoreMatch,
+  RestoreOverride,
+} from '../core/types';
 import { CustomSelect } from './CustomSelect';
 
 interface RestoreWorkbenchProps {
@@ -25,6 +30,7 @@ interface RestoreWorkbenchProps {
   onChangeLlmText: (val: string) => void;
   acceptedOverrides: Record<string, RestoreOverride>;
   onChangeAcceptedOverrides: (next: Record<string, RestoreOverride>) => void;
+  excelSnapshots?: ExcelNumericSnapshot[];
 }
 
 type RestoreViewMode = 'review' | 'edit';
@@ -44,6 +50,7 @@ export function RestoreWorkbench({
   onChangeLlmText,
   acceptedOverrides,
   onChangeAcceptedOverrides,
+  excelSnapshots,
 }: RestoreWorkbenchProps) {
   const [rightMode, setRightMode] = useState<RestoreViewMode>('review');
   const [manualFinalDraft, setManualFinalDraft] = useState<string | null>(null);
@@ -206,13 +213,14 @@ export function RestoreWorkbench({
 
       if (lower.endsWith('.xlsx')) {
         trackStart('restore');
-        const { blob, restoredCount, unscaledCells } = await restoreXlsxBuffer(
+        const { blob, restoredCount, unscaledCells, exactSnapshotCells } = await restoreXlsxBuffer(
           buffer,
           project.entities,
           project.moneyScale,
           {
             includeFuzzy: includeFuzzyOnFile,
             unscaleRawNumericCells: unscaleExcelNums,
+            snapshots: excelSnapshots,
           }
         );
         downloadBlob(blob, `${baseName}_已还原.xlsx`);
@@ -220,7 +228,10 @@ export function RestoreWorkbench({
         trackExport('xlsx');
         setFeedback({
           kind: 'ok',
-          text: `已保排版还原 Excel（文本回填 ${restoredCount} 处，数值除回原值 ${unscaledCells} 格）`,
+          text:
+            exactSnapshotCells > 0
+              ? `已保排版还原 Excel（文本回填 ${restoredCount} 处，数值还原 ${unscaledCells} 格，其中 ${exactSnapshotCells} 格命中 0 浮点漂移精确快照）`
+              : `已保排版还原 Excel（文本回填 ${restoredCount} 处，数值除回原值 ${unscaledCells} 格）`,
         });
         return;
       }

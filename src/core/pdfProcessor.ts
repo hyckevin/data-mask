@@ -14,16 +14,35 @@ interface PdfTextItem {
 /**
  * Extract structured Markdown text from a text-based PDF strictly inside the browser.
  * Per architecture constraints: PDF is converted to clean Markdown for LLM use & 100% exact restore.
+ * Distinguishes password-protected PDFs, corrupted PDFs, pure scans, and mixed scanned pages.
  */
 export async function parsePdfToMarkdown(
   buffer: ArrayBuffer,
   fileName: string
 ): Promise<ParsedDocument> {
   const data = new Uint8Array(buffer.slice(0));
-  const loadingTask = pdfjsLib.getDocument({ data });
-  const pdf = await loadingTask.promise;
+  let pdf: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>;
+
+  try {
+    const loadingTask = pdfjsLib.getDocument({ data });
+    pdf = await loadingTask.promise;
+  } catch (err: unknown) {
+    const errObj = err as { name?: string; message?: string };
+    const name = errObj?.name || '';
+    const msg = errObj?.message || '';
+    if (name === 'PasswordException' || /password/i.test(msg)) {
+      throw new Error(
+        '该 PDF 文件已设置打开密码保护，无法直接解析。请先解除 PDF 密码保护后再导入。'
+      );
+    }
+    throw new Error(
+      '无法解析该 PDF 文件：文件可能已损坏或格式异常，请尝试重新导出标准文字版 PDF 后再导入。'
+    );
+  }
+
   const pageCount = pdf.numPages;
   const sections: string[] = [];
+  const emptyPages: number[] = [];
 
   for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
     const page = await pdf.getPage(pageNum);
@@ -61,6 +80,11 @@ export async function parsePdfToMarkdown(
       })
       .filter((s) => s.length > 0);
 
+    if (pageLines.length === 0) {
+      emptyPages.push(pageNum);
+      continue;
+    }
+
     if (pageCount > 1) {
       sections.push(`## 第 ${pageNum} 页\n\n${pageLines.join('\n')}`);
     } else {
@@ -71,7 +95,18 @@ export async function parsePdfToMarkdown(
   const plainText = sections.join('\n\n').trim();
   if (!plainText) {
     throw new Error(
-      '未能从该 PDF 中提取到可编辑文字（可能是纯图片扫描件）。当前版本支持文字版 PDF 转 Markdown 脱敏。'
+      '未能从该 PDF 中提取到可编辑文字（纯图片扫描件）。当前版本支持文字版 PDF 转 Markdown 脱敏，扫描件请先转为可编辑文字后再导入。'
+    );
+  }
+
+  const importWarnings: string[] = [];
+  if (emptyPages.length > 0) {
+    const pageList =
+      emptyPages.length <= 10
+        ? emptyPages.join('、')
+        : `${emptyPages.slice(0, 10).join('、')} 等共 ${emptyPages.length} 页`;
+    importWarnings.push(
+      `该 PDF 为混合扫描件：第 ${pageList} 页未提取到可选中文字（可能为图片扫描页），这些页面不会进入脱敏文本，请人工复核。`
     );
   }
 
@@ -81,6 +116,7 @@ export async function parsePdfToMarkdown(
     kind: 'pdf',
     plainText,
     pageCount,
+    importWarnings: importWarnings.length > 0 ? importWarnings : undefined,
     createdAt: Date.now(),
   };
 }

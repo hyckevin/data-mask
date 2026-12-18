@@ -17,11 +17,13 @@ import {
   X,
 } from 'lucide-react';
 import { trackExport } from '../core/analytics';
+import { parseBulkSensitiveTerms } from '../core/bulkImport';
 import { DEFAULT_ANTI_DRIFT_TEMPLATE } from '../core/masker';
-import { exportEncryptedVault, importEncryptedVault } from '../core/storage';
+import { exportEncryptedVault, importEncryptedVaultWithSnapshots } from '../core/storage';
 import { CATEGORY_META } from '../core/types';
 import type {
   EntityCategory,
+  ExcelNumericSnapshot,
   ProjectWorkspace,
   ReusableGlossaryEntry,
 } from '../core/types';
@@ -31,13 +33,21 @@ interface ProjectVaultViewProps {
   projects: ProjectWorkspace[];
   activeProject: ProjectWorkspace;
   glossary: ReusableGlossaryEntry[];
+  activeExcelSnapshots?: ExcelNumericSnapshot[];
   onSelectProject: (id: string) => void;
   onCreateProject: (name: string) => void;
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (id: string) => void;
   onUpdateProject: (next: ProjectWorkspace) => void;
-  onImportDecryptedProject: (project: ProjectWorkspace) => void;
+  onImportDecryptedProject: (
+    project: ProjectWorkspace,
+    excelSnapshots?: ExcelNumericSnapshot[]
+  ) => void;
   onAddGlossaryEntry: (canonical: string, aliases: string[], category: EntityCategory) => void;
+  onBulkImportGlossary: (
+    rawText: string,
+    defaultCategory: EntityCategory
+  ) => { addedCount: number; mergedCount: number };
   onUpdateGlossaryEntry: (
     id: string,
     canonical: string,
@@ -57,6 +67,7 @@ export function ProjectVaultView({
   projects,
   activeProject,
   glossary,
+  activeExcelSnapshots,
   onSelectProject,
   onCreateProject,
   onRenameProject,
@@ -64,6 +75,7 @@ export function ProjectVaultView({
   onUpdateProject,
   onImportDecryptedProject,
   onAddGlossaryEntry,
+  onBulkImportGlossary,
   onUpdateGlossaryEntry,
   onRemoveGlossaryEntry,
   onPromoteProjectToGlossary,
@@ -89,6 +101,9 @@ export function ProjectVaultView({
   const [glTerm, setGlTerm] = useState('');
   const [glAliases, setGlAliases] = useState('');
   const [glCat, setGlCat] = useState<EntityCategory>('org');
+  const [glBulkOpen, setGlBulkOpen] = useState(false);
+  const [glBulkText, setGlBulkText] = useState('');
+  const [glBulkCat, setGlBulkCat] = useState<EntityCategory>('org');
   const [editingGlossaryId, setEditingGlossaryId] = useState<string | null>(null);
   const [editGlTerm, setEditGlTerm] = useState('');
   const [editGlAliases, setEditGlAliases] = useState('');
@@ -107,7 +122,8 @@ export function ProjectVaultView({
 
   const handleExportVault = async () => {
     try {
-      const json = await exportEncryptedVault(activeProject, exportPass);
+      const snapCount = activeExcelSnapshots?.length || 0;
+      const json = await exportEncryptedVault(activeProject, exportPass, activeExcelSnapshots);
       const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -120,7 +136,13 @@ export function ProjectVaultView({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportPass('');
       trackExport('dmvault');
-      setNotice({ kind: 'ok', text: `已为项目「${activeProject.name}」导出密码加密备份` });
+      setNotice({
+        kind: 'ok',
+        text:
+          snapCount > 0
+            ? `已为项目「${activeProject.name}」导出密码加密备份（含 ${snapCount} 份本会话 Excel 精确快照）`
+            : `已为项目「${activeProject.name}」导出密码加密备份`,
+      });
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : '导出失败' });
     }
@@ -129,14 +151,20 @@ export function ProjectVaultView({
   const handleImportVault = async () => {
     if (!pendingVaultJson) return;
     try {
-      const proj = await importEncryptedVault(pendingVaultJson, importPass);
-      onImportDecryptedProject(proj);
+      const { project: proj, excelSnapshots } = await importEncryptedVaultWithSnapshots(
+        pendingVaultJson,
+        importPass
+      );
+      onImportDecryptedProject(proj, excelSnapshots);
       setPendingVaultJson(null);
       setPendingVaultFile('');
       setImportPass('');
       setNotice({
         kind: 'ok',
-        text: `已本地解密并恢复项目「${proj.name}」（共 ${proj.entities.length} 条映射）`,
+        text:
+          excelSnapshots.length > 0
+            ? `已本地解密并恢复项目「${proj.name}」（共 ${proj.entities.length} 条映射 + ${excelSnapshots.length} 份 Excel 精确快照）`
+            : `已本地解密并恢复项目「${proj.name}」（共 ${proj.entities.length} 条映射）`,
       });
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : '解密失败' });
@@ -568,7 +596,83 @@ export function ProjectVaultView({
                   <Upload size={13} />
                   导入 JSON
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setGlBulkOpen((v) => !v)}
+                >
+                  <FileText size={13} />
+                  {glBulkOpen ? '收起批量粘贴' : '批量粘贴词表'}
+                </button>
               </div>
+
+              {glBulkOpen && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-recess)',
+                    border: '1px solid var(--line-soft)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                      每行一条，支持用逗号、中文逗号或 Tab 分隔全称与简称（例如：星海智造科技有限公司, 星海智造, 星海）
+                    </span>
+                    <CustomSelect
+                      size="sm"
+                      minWidth={96}
+                      maxWidth={112}
+                      ariaLabel="批量词条默认类别"
+                      value={glBulkCat}
+                      options={catOptions}
+                      onChange={(v) => setGlBulkCat(v as EntityCategory)}
+                    />
+                  </div>
+                  <textarea
+                    className="input-field mono"
+                    rows={4}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12.5, lineHeight: 1.6, resize: 'vertical' }}
+                    placeholder={'星海智造科技有限公司, 星海智造, 星海\n北极星新能源基金, 北极星基金'}
+                    value={glBulkText}
+                    onChange={(e) => setGlBulkText(e.target.value)}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                      预计解析 {parseBulkSensitiveTerms(glBulkText, glBulkCat).length} 条去重词条
+                    </span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-subtle btn-sm"
+                        onClick={() => setGlBulkOpen(false)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={parseBulkSensitiveTerms(glBulkText, glBulkCat).length === 0}
+                        onClick={() => {
+                          const { addedCount, mergedCount } = onBulkImportGlossary(glBulkText, glBulkCat);
+                          setGlBulkText('');
+                          setGlBulkOpen(false);
+                          setNotice({
+                            kind: 'ok',
+                            text: `批量导入完成：新增 ${addedCount} 条词条${mergedCount > 0 ? `，合并别名 ${mergedCount} 条` : ''}`,
+                          });
+                        }}
+                      >
+                        <Check size={13} />
+                        确认批量加入词库
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Add Glossary Form */}
               <form

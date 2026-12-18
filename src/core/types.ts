@@ -124,6 +124,27 @@ export interface SheetPreview {
   rows: string[][];
   totalRows: number;
   totalCols: number;
+  /** Row/col keys (`${rowIdx}:${colIdx}`) whose Excel number format is percentage or date/time and must not be scaled */
+  nonScalableCells?: Record<string, true>;
+}
+
+export interface HiddenAreaReport {
+  cleanedCount: number;
+  cleanedSources: string[];
+  mediaCount: number;
+  chartCount: number;
+  drawingCount: number;
+}
+
+export interface ExcelNumericSnapshot {
+  snapshotId: string;
+  projectId: string;
+  factor: number;
+  /** Keyed by `${sheetIndex}!${cellRef}` (e.g. "0!C4") so Sheet name masking never breaks lookup */
+  cells: Record<string, { originalRaw: string; scaledValue: string }>;
+  sheetNames?: string[];
+  maskedSheetNames?: string[];
+  updatedAt: number;
 }
 
 export interface ParsedDocument {
@@ -134,6 +155,8 @@ export interface ParsedDocument {
   rawBuffer?: ArrayBuffer;
   sheets?: SheetPreview[];
   pageCount?: number;
+  hiddenReport?: HiddenAreaReport;
+  importWarnings?: string[];
   createdAt: number;
 }
 

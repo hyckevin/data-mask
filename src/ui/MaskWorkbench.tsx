@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
+  AlertTriangle,
   Archive,
   BookmarkPlus,
   Check,
@@ -12,6 +13,7 @@ import {
   FileSpreadsheet,
   FileText,
   GitMerge,
+  ListPlus,
   Pencil,
   Plus,
   RotateCcw,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import { getModelOption, localAiEngine } from '../core/aiEngine';
 import { trackExport } from '../core/analytics';
+import { parseBulkSensitiveTerms } from '../core/bulkImport';
 import { findSameSurnameTitlePairs } from '../core/detector';
 import { maskDocxBuffer } from '../core/docxProcessor';
 import { ACCEPTED_FILE_EXTENSIONS, importLocalFile } from '../core/fileImporter';
@@ -47,6 +50,7 @@ import type {
   AiEngineState,
   EntityCategory,
   EntityEntry,
+  ExcelNumericSnapshot,
   ParsedDocument,
   ProjectWorkspace,
 } from '../core/types';
@@ -72,6 +76,11 @@ interface MaskWorkbenchProps {
   onPromoteToGlossary: (entity: EntityEntry) => void;
   onRunAiScan: () => void;
   onOpenAiPanel: () => void;
+  onRecordExcelSnapshot?: (snapshot: ExcelNumericSnapshot) => void;
+  onBulkImportEntities: (
+    rawText: string,
+    defaultCategory: EntityCategory
+  ) => { addedCount: number; mergedCount: number };
 }
 
 type LeftViewMode = 'review' | 'edit' | 'table' | 'masked';
@@ -107,6 +116,8 @@ export function MaskWorkbench({
   onPromoteToGlossary,
   onRunAiScan,
   onOpenAiPanel,
+  onRecordExcelSnapshot,
+  onBulkImportEntities,
 }: MaskWorkbenchProps) {
   const [viewMode, setViewMode] = useState<LeftViewMode>('review');
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
@@ -138,6 +149,16 @@ export function MaskWorkbench({
   const [editEntPlaceholder, setEditEntPlaceholder] = useState('');
   const [editMergeTargetId, setEditMergeTargetId] = useState('');
   const [headerModalOpen, setHeaderModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkDraft, setBulkDraft] = useState('');
+  const [bulkCat, setBulkCat] = useState<EntityCategory>('org');
+  const [pendingMediaExport, setPendingMediaExport] = useState<{
+    mode: 'single' | 'batch';
+    mediaCount: number;
+    chartCount: number;
+    drawingCount: number;
+    affectedFiles: string[];
+  } | null>(null);
   const [headerDraft, setHeaderDraft] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
@@ -490,34 +511,64 @@ export function MaskWorkbench({
     }
   };
 
-  const handleDownloadFile = async () => {
+  const summarizeMediaRisk = (targetDocs: ParsedDocument[]) => {
+    let mediaCount = 0;
+    let chartCount = 0;
+    let drawingCount = 0;
+    const affectedFiles: string[] = [];
+    for (const d of targetDocs) {
+      const r = d.hiddenReport;
+      if (!r) continue;
+      const total = r.mediaCount + r.chartCount + r.drawingCount;
+      if (total > 0) {
+        mediaCount += r.mediaCount;
+        chartCount += r.chartCount;
+        drawingCount += r.drawingCount;
+        affectedFiles.push(d.fileName);
+      }
+    }
+    return { mediaCount, chartCount, drawingCount, affectedFiles };
+  };
+
+  const executeDownloadFile = async () => {
     if (!doc) return;
     const baseName = doc.fileName.replace(/\.[^.]+$/, '');
     try {
       if (doc.kind === 'docx' && doc.rawBuffer) {
-        const { blob, replacedCount } = await maskDocxBuffer(
+        const { blob, replacedCount, hiddenReport } = await maskDocxBuffer(
           doc.rawBuffer,
           project.entities,
           project.moneyScale
         );
         downloadBlob(blob, `${baseName}_已脱敏.docx`);
         trackExport('docx');
-        showNotice('ok', `已导出保排版 Word（替换 ${replacedCount} 处，字体与表格完整保留）`);
+        const hiddenNote =
+          hiddenReport.cleanedCount > 0
+            ? `，并清洗隐蔽区 ${hiddenReport.cleanedCount} 处（${hiddenReport.cleanedSources.join(' / ')}）`
+            : '';
+        showNotice('ok', `已导出保排版 Word（替换 ${replacedCount} 处${hiddenNote}）`);
         return;
       }
 
       if (doc.kind === 'xlsx' && doc.rawBuffer) {
-        const { blob, replacedCount, scaledCells } = await maskXlsxBuffer(
+        const { blob, replacedCount, scaledCells, hiddenReport, snapshot } = await maskXlsxBuffer(
           doc.rawBuffer,
           project.entities,
           project.moneyScale,
-          scaleExcelNums
+          { scaleRawNumericCells: scaleExcelNums, projectId: project.id }
         );
+        if (snapshot) {
+          onRecordExcelSnapshot?.(snapshot);
+        }
         downloadBlob(blob, `${baseName}_已脱敏.xlsx`);
         trackExport('xlsx');
+        const hiddenNote =
+          hiddenReport.cleanedCount > 0
+            ? `，清洗隐蔽区 ${hiddenReport.cleanedCount} 处`
+            : '';
         showNotice(
           'ok',
-          `已导出保排版 Excel（文本替换 ${replacedCount} 处，缩放数值 ${scaledCells} 格，公式已标记重算）`
+          `已导出保排版 Excel（文本替换 ${replacedCount} 处，缩放数值 ${scaledCells} 格${hiddenNote}，公式已标记重算）`
         );
         return;
       }
@@ -531,8 +582,20 @@ export function MaskWorkbench({
     }
   };
 
+  const handleDownloadFile = async () => {
+    if (!doc) return;
+    if (doc.kind === 'docx' || doc.kind === 'xlsx') {
+      const risk = summarizeMediaRisk([doc]);
+      if (risk.mediaCount + risk.chartCount + risk.drawingCount > 0) {
+        setPendingMediaExport({ mode: 'single', ...risk });
+        return;
+      }
+    }
+    await executeDownloadFile();
+  };
+
   /** Batch export all documents in the project queue as one ZIP using the shared dictionary */
-  const handleBatchExportZip = async () => {
+  const executeBatchExportZip = async () => {
     if (docs.length < 2) return;
     try {
       const zip = new JSZip();
@@ -546,12 +609,15 @@ export function MaskWorkbench({
           );
           zip.file(`${base}_已脱敏.docx`, buffer);
         } else if (item.kind === 'xlsx' && item.rawBuffer) {
-          const { buffer } = await maskXlsxBuffer(
+          const { buffer, snapshot } = await maskXlsxBuffer(
             item.rawBuffer,
             project.entities,
             project.moneyScale,
-            scaleExcelNums
+            { scaleRawNumericCells: scaleExcelNums, projectId: project.id }
           );
+          if (snapshot) {
+            onRecordExcelSnapshot?.(snapshot);
+          }
           zip.file(`${base}_已脱敏.xlsx`, buffer);
         } else {
           const { maskedText: outMd } = maskText(
@@ -573,6 +639,16 @@ export function MaskWorkbench({
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '批量打包失败');
     }
+  };
+
+  const handleBatchExportZip = async () => {
+    if (docs.length < 2) return;
+    const risk = summarizeMediaRisk(docs);
+    if (risk.mediaCount + risk.chartCount + risk.drawingCount > 0) {
+      setPendingMediaExport({ mode: 'batch', ...risk });
+      return;
+    }
+    await executeBatchExportZip();
   };
 
   const renderHighlightedText = () => {
@@ -902,7 +978,8 @@ export function MaskWorkbench({
                                   cIdx,
                                   skippedCols,
                                   project.moneyScale,
-                                  scaleExcelNums
+                                  scaleExcelNums,
+                                  doc.sheets?.[activeSheetIdx]?.nonScalableCells
                                 );
                                 return (
                                   <td key={cIdx}>
@@ -937,6 +1014,31 @@ export function MaskWorkbench({
                         当前为基础规则模式（覆盖号段、金额与常规机构）；如需自动抓取裸人名与隐蔽简称，可点右上角「本地中文 AI」补扫或手动划词。
                       </span>
                     )}
+                    {doc?.hiddenReport && doc.hiddenReport.cleanedCount > 0 && (
+                      <span style={{ color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Sparkles size={13} />
+                        已扫描并将在导出时自动清洗隐蔽区 {doc.hiddenReport.cleanedCount} 处（{doc.hiddenReport.cleanedSources.join(' / ')}）。
+                      </span>
+                    )}
+                    {doc?.hiddenReport &&
+                      doc.hiddenReport.mediaCount +
+                        doc.hiddenReport.chartCount +
+                        doc.hiddenReport.drawingCount >
+                        0 && (
+                        <span style={{ color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <AlertTriangle size={13} />
+                          检测到不可自动改写的嵌入内容（图片 {doc.hiddenReport.mediaCount} / 图表 {doc.hiddenReport.chartCount} / 形状 {doc.hiddenReport.drawingCount}），导出前将再次提醒人工复核。
+                        </span>
+                      )}
+                    {doc?.importWarnings?.map((w, idx) => (
+                      <span
+                        key={idx}
+                        style={{ color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <AlertTriangle size={13} />
+                        {w}
+                      </span>
+                    ))}
                   </div>
                   <div className="doc-prose">{renderHighlightedText()}</div>
                 </>
@@ -1523,6 +1625,15 @@ export function MaskWorkbench({
                 <Plus size={14} />
                 添加
               </button>
+              <button
+                type="button"
+                className="btn btn-subtle btn-sm"
+                title="一次粘贴多行敏感词及简称（支持逗号或 Tab 分隔）"
+                onClick={() => setBulkModalOpen(true)}
+              >
+                <ListPlus size={14} />
+                批量
+              </button>
             </form>
 
             {/* Export Controls Deck */}
@@ -1617,7 +1728,7 @@ export function MaskWorkbench({
                       onChange={(e) => setScaleExcelNums(e.target.checked)}
                     />
                     <span>
-                      同步缩放 Excel 数值列（跳过表头年份/序号，保公式
+                      同步缩放 Excel 数值列（自动跳过百分比/日期/序号/年份，保公式且 0 浮点漂移还原
                       {scaleExcelNums && excelScaledPreviewCount > 0
                         ? ` · 当前已缩放 ${excelScaledPreviewCount} 格`
                         : ''}
@@ -1780,6 +1891,149 @@ export function MaskWorkbench({
               >
                 <Check size={13} />
                 保存指令头
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bulkModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="批量粘贴敏感词表"
+          onClick={() => setBulkModalOpen(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: 15.5 }}>批量粘贴项目敏感词表</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭"
+                onClick={() => setBulkModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="panel-card-desc" style={{ margin: 0 }}>
+              每行一条实体，支持用英文逗号、中文逗号或 Tab 附带简称/别名（例如：
+              <span className="mono">星海智造科技有限公司, 星海智造, 星海</span>
+              ）。导入自动去重合并并支持 <span className="mono">Cmd/Ctrl+Z</span> 一键撤销。
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-2)', fontWeight: 600 }}>默认实体分类</span>
+              <CustomSelect
+                size="sm"
+                minWidth={128}
+                ariaLabel="批量导入默认实体分类"
+                value={bulkCat}
+                options={catSelectOptions}
+                onChange={(v) => setBulkCat(v as EntityCategory)}
+              />
+            </div>
+            <textarea
+              className="input-field mono"
+              rows={6}
+              style={{ width: '100%', padding: '10px 12px', fontSize: 12.5, lineHeight: 1.65, resize: 'vertical' }}
+              placeholder={'星海智造科技有限公司, 星海智造, 星海\n蓝鲸二期并购项目, 蓝鲸计划\n林若溪, 林总'}
+              value={bulkDraft}
+              onChange={(e) => setBulkDraft(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-3)' }}>
+                已解析 {parseBulkSensitiveTerms(bulkDraft, bulkCat).length} 条去重实体
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setBulkModalOpen(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={parseBulkSensitiveTerms(bulkDraft, bulkCat).length === 0}
+                  onClick={() => {
+                    const { addedCount, mergedCount } = onBulkImportEntities(bulkDraft, bulkCat);
+                    setBulkDraft('');
+                    setBulkModalOpen(false);
+                    showNotice(
+                      'ok',
+                      `批量导入完成：新增 ${addedCount} 条实体${mergedCount > 0 ? `，合并别名 ${mergedCount} 条` : ''}（支持撤销）`
+                    );
+                  }}
+                >
+                  <Check size={13} />
+                  确认批量导入
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingMediaExport && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="隐蔽区人工复核提示"
+          onClick={() => setPendingMediaExport(null)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: 15.5, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={17} color="var(--warn)" />
+                导出前隐蔽区复核提示
+              </strong>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭"
+                onClick={() => setPendingMediaExport(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="panel-card-desc" style={{ margin: 0, lineHeight: 1.7 }}>
+              检测到待导出文档（{pendingMediaExport.affectedFiles.join('、')}）包含
+              {pendingMediaExport.mediaCount > 0 ? ` ${pendingMediaExport.mediaCount} 张嵌入图片` : ''}
+              {pendingMediaExport.chartCount > 0 ? ` ${pendingMediaExport.chartCount} 个图表` : ''}
+              {pendingMediaExport.drawingCount > 0 ? ` ${pendingMediaExport.drawingCount} 个浮动形状/绘图` : ''}
+              。
+            </p>
+            <p className="panel-card-desc" style={{ margin: 0, lineHeight: 1.7 }}>
+              工具已自动脱敏并清洗正文、表格、页眉页脚、批注、修订删除记录与文档属性元数据，但
+              <strong>无法自动改写图片像素或图表内的敏感文字</strong>
+              。建议发给外部大模型前人工检查这些图片或图表。
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setPendingMediaExport(null)}
+              >
+                取消导出
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  const mode = pendingMediaExport.mode;
+                  setPendingMediaExport(null);
+                  if (mode === 'batch') {
+                    void executeBatchExportZip();
+                  } else {
+                    void executeDownloadFile();
+                  }
+                }}
+              >
+                <Download size={13} />
+                已知晓，继续导出
               </button>
             </div>
           </div>
