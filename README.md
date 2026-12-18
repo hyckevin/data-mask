@@ -21,12 +21,14 @@
 
 ### 快速启动
 - **Windows 离线客户端（x64 · 免管理员权限安装 / 绿色便携版）**：
-  - 官方下载：[立即下载](https://dl.aigcto.cc/d/data-mask/windows)（备用线路：[国内镜像](https://dl.aigcto.cc/d/data-mask/windows?mirror=cn)）
+  - 官方下载（安装版，推荐）：[立即下载](https://dl.aigcto.cc/d/data-mask/windows)（备用线路：[国内镜像](https://dl.aigcto.cc/d/data-mask/windows?mirror=cn)）
+  - 当前安装包：`data-mask-1.1.0-x64-setup.exe`（88 MB，免管理员权限安装，SHA-256：`c1dd49183a0830a0c8807d6dac2fd1ef6482e039f2412231e7b21e8c88404929`）
+  - 单文件绿色便携版：[data-mask-1.1.0-x64-portable.exe](https://files.aigcto.cc/releases/data-mask/1.1.0/data-mask-1.1.0-x64-portable.exe)（88 MB，免安装双击即用，SHA-256：`26c6d6ae8ca857e7f1f8833f033eb0042d767250fcd20bad3aa0188c452735b1`）
   - 首次打开如遇 Windows SmartScreen 蓝色提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」** 即可（个人开源免费软件未购商业 EV 签名证书）；若公司电脑严禁运行未签名 `.exe`，可直接使用网页版断网运行。
 - **macOS 离线客户端（Apple Silicon）**：
   - 官方下载（全球加速）：[立即下载](https://dl.aigcto.cc/d/data-mask/macos)（下载慢可切换 [备用线路](https://dl.aigcto.cc/d/data-mask/macos?mirror=cn)）
-  - 当前安装包：`data-mask-1.0.1-arm64.dmg`（109 MB，SHA-256：`4653f0125678ccc04793338f02becdfc66c710993a7ef91e33d5fe5ad368d47f`）
-  - 特性：内置 `127.0.0.1` 本地静态服务与物理零外连防火墙（0 埋点、0 静默联网），支持 Ed25519 签名增量热更新（默认仅响应用户主动点击检查更新）与 R2 按需下载永久落盘的本地 AI 模型。
+  - 当前安装包：`data-mask-1.1.0-arm64.dmg`（110 MB，SHA-256：`5efa49f34c62e988216d80e4762e60a36d8aac5b72e35bafe8fcd11db7cfcf7e`）
+  - 特性：内置 `127.0.0.1:48329` 本地静态服务、物理零外连防火墙（0 埋点、0 静默联网）与跨平台 **AI 隐私盾中枢**（MCP + 薄 Hook + 人工对比放行门 + 上下文文件审计台），支持 Ed25519 签名增量热更新与 R2 按需下载永久落盘的本地 AI 模型。
 
 > [!NOTE]
 > **首次打开提示「无法验证开发者」或「已损坏，无法打开」怎么办？**
