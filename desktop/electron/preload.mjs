@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('__APP_DESKTOP__', {
   isDesktop: true,
   platform: process.platform,
-  shellVersion: '1.0.0',
+  shellVersion: '1.1.0',
   ota: {
     getState: () => ipcRenderer.invoke('ota:getState'),
     checkForUpdates: (opts) => ipcRenderer.invoke('ota:check', opts),

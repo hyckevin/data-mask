@@ -1,8 +1,11 @@
 {
   "name": "data-mask",
-  "version": "0.9.5",
+  "version": "1.0.0",
   "license": "MIT",
-  "description": "Local-first workplace document redaction and one-click restoration workbench for LLMs.",
+  "description": "Local-first workplace document redaction, one-click restoration workbench, and cross-client MCP privacy shield for AI tools.",
+  "bin": {
+    "data-mask": "./dist-hub/cli.mjs"
+  },
   "homepage": "https://datamask.aigcto.cc",
   "repository": {
     "type": "git",
@@ -14,12 +17,16 @@
     "dev": "vite --port 5173 --strictPort",
     "prebuild": "node scripts/copy-ort.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:hub": "vite build --config vite.hub.config.ts",
+    "hub:mcp": "node dist-hub/cli.mjs mcp",
+    "hub:serve": "node dist-hub/cli.mjs serve",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.5.1",
     "@mlc-ai/web-llm": "^0.2.89",
+    "@xmldom/xmldom": "^0.9.12",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
     "pdfjs-dist": "^5.2.133",
@@ -27,6 +34,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",

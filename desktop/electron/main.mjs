@@ -8,8 +8,8 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { app, BrowserWindow, ipcMain, Notification, session, shell } from 'electron';
 import { createModelManager } from './model-manager.mjs';
 import { createOtaManager } from './ota.mjs';
 import {
@@ -48,6 +48,8 @@ let server = null;
 let serverUrl = '';
 let activeWebDir = '';
 let builtinWebDir = '';
+let builtinHubDir = '';
+let hubApiHandler = null;
 let modelsRootDir = '';
 let otaManager = null;
 let modelManager = null;
@@ -58,6 +60,26 @@ function resolveBuiltinWebDir() {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'web')
     : path.resolve(__dirname, '../staged/web');
+}
+
+function resolveBuiltinHubDir() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'hub');
+  }
+  const staged = path.resolve(__dirname, '../staged/hub');
+  if (fs.existsSync(path.join(staged, 'http-api.mjs'))) return staged;
+  return path.resolve(__dirname, '../../dist-hub');
+}
+
+async function loadPrivacyHubHandler() {
+  const apiPath = path.join(builtinHubDir, 'http-api.mjs');
+  if (!fs.existsSync(apiPath)) return null;
+  try {
+    const mod = await import(pathToFileURL(apiPath).href);
+    return typeof mod.handleHubApiRequest === 'function' ? mod.handleHubApiRequest : null;
+  } catch {
+    return null;
+  }
 }
 
 function formatOtaStatus(raw) {
@@ -132,8 +154,30 @@ function listenOnPort(httpServer, port) {
 }
 
 async function startStaticServer() {
-  server = http.createServer((req, res) => {
+  server = http.createServer(async (req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+
+    // 0. Built-in local Privacy Hub API (/api/hub/*) on 127.0.0.1:48329
+    if (urlPath.startsWith('/api/hub') && hubApiHandler) {
+      const handled = await hubApiHandler(req, res, {
+        hubCliPath: path.join(builtinHubDir, 'cli.mjs'),
+        hookRunnerPath: path.join(builtinHubDir, 'hook-runner.mjs'),
+        onTicketCreated: (ticket) => {
+          try {
+            if (Notification.isSupported()) {
+              new Notification({
+                title: 'data-mask AI 隐私盾 · 待确认放行',
+                body: `${ticket.client} 请求读取「${ticket.fileName}」，请核对脱敏前后对比后放行。`,
+              }).show();
+            }
+          } catch {
+            // ignore notification failure
+          }
+        },
+      });
+      if (handled) return;
+    }
+
     const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
     if (rel.includes('..')) {
       res.writeHead(403);
@@ -246,6 +290,8 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   builtinWebDir = resolveBuiltinWebDir();
+  builtinHubDir = resolveBuiltinHubDir();
+  hubApiHandler = await loadPrivacyHubHandler();
   modelsRootDir = path.join(app.getPath('userData'), 'models');
 
   otaManager = createOtaManager({

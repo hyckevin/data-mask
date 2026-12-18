@@ -1,5 +1,5 @@
 /**
- * data-mask macOS 离线客户端 OTA 与 R2 模型源配置
+ * data-mask macOS / Windows 离线客户端 OTA 与 R2 模型源配置
  * 签名私钥由发布方离线安全保管（绝不入库）
  */
 export const OTA_ORIGIN = 'https://datamask.aigcto.cc';
@@ -11,8 +11,11 @@ export const DEFAULT_UPDATE_MODE = 'manual';
 /** R2 公开模型存储桶（仅在用户主动点击「开启轻快档 / 深度档」时由主进程下载落盘） */
 export const MODELS_R2_BASE_URL = 'https://files.aigcto.cc/models';
 
-/** 壳层整包更新统一下载门面（dl.aigcto.cc 自动分流 R2 + 国内备用） */
-export const SHELL_DOWNLOAD_FALLBACK_URL = 'https://dl.aigcto.cc/d/data-mask/macos';
+/** 壳层整包更新统一下载门面（dl.aigcto.cc 自动分流 R2 + 国内备用，按系统自动选包） */
+export const SHELL_DOWNLOAD_FALLBACK_URL =
+  process.platform === 'win32'
+    ? 'https://dl.aigcto.cc/d/data-mask/windows'
+    : 'https://dl.aigcto.cc/d/data-mask/macos';
 
 export const TRUSTED_EXTERNAL_PREFIXES = [
   'https://datamask.aigcto.cc/',

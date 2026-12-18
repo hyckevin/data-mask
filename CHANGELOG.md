@@ -1,5 +1,16 @@
 # 更新日志（CHANGELOG）
 
+## v1.0.0 · 2026-12-18
+- **跨平台本地 AI 隐私盾（标准 MCP + 统一开关 + 人工对比放行门 + 上下文文件审计台）**：
+  - 新增纯本地跨平台隐私中枢内核（`src/hub/` → `dist-hub/`，复用 `src/core/` 与纯 JS `@xmldom/xmldom` 零重依赖运行），直接内置进 Electron 离线客户端 `127.0.0.1:48329` 本地服务，并支持通过 CLI（`data-mask mcp / serve / mask / restore / connect / status`）独立运行。
+  - **人工确认放行门（确认前云端 AI 零接触原文）**：保护模式支持 `人工对比确认门 / 词库自动脱敏 / 临时暂停` 一键切换；AI 客户端调 `mask_read_file` 时在确认模式下挂起并推入「AI 隐私盾」双栏对比待审队列，用户核对脱敏前后内容、微调词条并点「确认放行」后才返回脱敏稿（自动兼容短时同步等待与异步 `ticketId` 防超时），确认/拒绝后立即擦除本地临时原文。
+  - **隔离金库与还原直落盘**：新增匿名隔离金库目录（`~/DataMask-Vault`，AI 仅见 `vault_1` 编号防真实文件名泄密）；`restore_to_file` 本地还原后直接写入目标硬盘文件，绝不把还原后的真实正文回传至云端大模型上下文。
+  - **主流 AI 客户端一键薄 Hook 连接器与全量审计台**：支持一键接入 **Claude Code、Cursor、Antigravity、Codex CLI**，在前端「AI 隐私盾」面板透明展示所有接触过的文件清单（`已确认脱敏放行 / 自动脱敏 / 未脱敏直读 / 已拦截待确认 / 已拒绝 / 已本地还原落盘`）。
+- **新增 Windows 离线桌面客户端支持（桌面端 `v1.1.0`）**：
+  - `desktop/` 扩充 Windows x64 构建配置（NSIS 免管理员权限安装版 + 单文件绿色便携版 `.exe`），新增 6 尺寸 Windows `icon.ico`，构建脚本自动为 Windows 保留 `q4f32` WebGPU 兼容并随包内置 `staged/hub/` 隐私中枢。
+  - 官网首页升级为 Windows / macOS 自动识别双端下载入口，首次拦截帮助弹窗升级为 Windows SmartScreen 与 macOS 双标签 2 步放行指引。
+  - 新增 `src/hub/hub.test.ts` 5 组跨平台 MCP / Hook / 连接器 / 纯 Node `.docx` 回归测试（全仓 23 条自动化测试全绿）。
+
 ## v0.9.5 · 2026-12-18
 - **补齐 Word / Excel 隐蔽区防泄密与财报保真盲区**：
   - **Word 深度防泄密与隐蔽区提醒**：脱敏与还原同步覆盖修订删除文本（`<w:delText>`，避免嵌套文本框段落重复替换）并清理修订/批注作者属性（`w:author`）；导出脱敏 `.docx` 时保留 XML 结构清空 `docProps/core.xml`、`app.xml`、`custom.xml` 中的作者、公司与标题元数据；检测到嵌入图片（`word/media/*`）或图表（`word/charts/*`）时在审校区提示并于导出前弹出确认提醒。

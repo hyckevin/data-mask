@@ -3,23 +3,27 @@
 | 字段 | 内容 |
 | :--- | :--- |
 | **作者** | Kevin（黄凯文AI落地） |
-| **版本** | v0.9.5 |
+| **版本** | v1.0.0 |
 | **开源协议** | [MIT](./LICENSE) |
 | **更新日期** | 2026-12-18 |
-| **迭代次数** | 20 |
+| **迭代次数** | 21 |
 
-- **在线网页版（即开即用）**：[https://datamask.aigcto.cc](https://datamask.aigcto.cc)
+- **在线网页版（即开即用 / 禁装 `.exe` 环境兜底）**：[https://datamask.aigcto.cc](https://datamask.aigcto.cc)
+- **Windows 离线桌面客户端（x64 免管理员安装包 / 绿色便携版 `.exe`）**：[立即下载](https://dl.aigcto.cc/d/data-mask/windows)
 - **macOS 离线桌面客户端（Apple Silicon `.dmg`）**：[立即下载](https://dl.aigcto.cc/d/data-mask/macos)
 
 ## 简介
-`data-mask` 是一款运行在本地的职场文档隐私脱敏与一键还原工作台。它采用「钛灰精密仪」暗室私密视觉语言，在本地内存中完成纯文本 / Markdown、Word（`.docx`）、Excel（`.xlsx`）和文字版 PDF（`.pdf`）的敏感实体识别与可逆替换（内置「规则引擎 + 中文商业专精轻快档 + 本地 Qwen2.5 WebGPU 大模型深度档」多级识别引擎），让用户放心把脱敏稿交给外部大模型，再将大模型回复或改写文档一键还原回真实敏感内容。全部文档处理零上传，支持断网验真。
+`data-mask` 是一款「一核四端」纯本地零上传职场文档隐私脱敏与还原工作台：覆盖 **Windows / macOS 双平台离线桌面客户端**、**在线网页版**，并内置**跨平台本地 MCP 隐私盾**（支持 Claude Code、Cursor、Antigravity、Codex 等 AI 工具接入统一开关、脱敏前后人工确认放行门与上下文文件审计台）。支持纯文本 / Markdown、Word（`.docx`）、Excel（`.xlsx`）和文字版 PDF（`.pdf`）的敏感实体识别、隐蔽区清洗与可逆还原，全流程零上传，支持断网验真。
 
 ### 隐私与统计透明说明
 - **文档内容 100% 本地处理**：无论在线网页版、macOS 离线客户端还是本地源码运行，原文、文档解析、映射字典、脱敏结果与还原结果均绝不上传任何服务器。
 - **匿名统计边界**：在线网页版（`datamask.aigcto.cc`）仅采集不含任何文档内容、敏感词与文件名的匿名访问及功能次数统计（开始脱敏、完成、导出、下载点击）；**macOS 离线客户端（物理断网拦截）与本地源码运行均为 0 外连、0 统计**。
 
 ### 快速启动
-- **macOS 离线客户端（推荐，支持 Apple Silicon）**：
+- **Windows 离线客户端（x64 · 免管理员权限安装 / 绿色便携版）**：
+  - 官方下载：[立即下载](https://dl.aigcto.cc/d/data-mask/windows)（备用线路：[国内镜像](https://dl.aigcto.cc/d/data-mask/windows?mirror=cn)）
+  - 首次打开如遇 Windows SmartScreen 蓝色提示「Windows 已保护你的电脑」，点击 **「更多信息 → 仍要运行」** 即可（个人开源免费软件未购商业 EV 签名证书）；若公司电脑严禁运行未签名 `.exe`，可直接使用网页版断网运行。
+- **macOS 离线客户端（Apple Silicon）**：
   - 官方下载（全球加速）：[立即下载](https://dl.aigcto.cc/d/data-mask/macos)（下载慢可切换 [备用线路](https://dl.aigcto.cc/d/data-mask/macos?mirror=cn)）
   - 当前安装包：`data-mask-1.0.1-arm64.dmg`（109 MB，SHA-256：`4653f0125678ccc04793338f02becdfc66c710993a7ef91e33d5fe5ad368d47f`）
   - 特性：内置 `127.0.0.1` 本地静态服务与物理零外连防火墙（0 埋点、0 静默联网），支持 Ed25519 签名增量热更新（默认仅响应用户主动点击检查更新）与 R2 按需下载永久落盘的本地 AI 模型。
@@ -46,6 +50,12 @@
   ```
   浏览器访问 `http://127.0.0.1:5173`（也可打开 `http://127.0.0.1:5173/?demo=1` 体验虚构尽调样例）。
 - **macOS 双击快捷脚本**：双击根目录 [启动.command](./启动.command)、[演示.command](./演示.command)、[停止.command](./停止.command)（首次如遇系统安全拦截，右键 → 打开）。
+- **跨平台本地 AI 隐私盾（CLI & MCP Server）**：
+  ```bash
+  pnpm run build:hub
+  node dist-hub/cli.mjs connect claude-code   # 也支持 cursor / antigravity / codex
+  node dist-hub/cli.mjs serve                 # 启动本机 127.0.0.1:48329 隐私中枢（桌面客户端已内置）
+  ```
 - **测试样例**：`samples/` 目录内置 3 份完全虚构的职场测试文件（`.md` / `.docx` / `.xlsx`），可直接拖入工作台体验保排版脱敏与还原。
 
 ## 推荐场景

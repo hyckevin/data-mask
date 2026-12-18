@@ -45,10 +45,11 @@ import { CustomSelect } from './CustomSelect';
 import { DesktopUpdateModal } from './DesktopUpdateModal';
 import { HomePage } from './HomePage';
 import { MaskWorkbench } from './MaskWorkbench';
+import { PrivacyHubView } from './PrivacyHubView';
 import { ProjectVaultView } from './ProjectVaultView';
 import { RestoreWorkbench } from './RestoreWorkbench';
 
-type MainTab = 'mask' | 'restore' | 'vault';
+type MainTab = 'mask' | 'restore' | 'vault' | 'hub';
 type ThemeMode = 'dark' | 'daylight';
 
 const SESSION_KEY = 'data-mask-session-v1';
@@ -172,7 +173,16 @@ export function App() {
   const [activeProjectId, setActiveProjectId] = useState<string>(
     () => initialSession?.activeProjectId || projects[0].id
   );
-  const [activeTab, setActiveTab] = useState<MainTab>(() => initialSession?.activeTab || 'mask');
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    if (typeof window !== 'undefined') {
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab === 'hub' || urlTab === 'restore' || urlTab === 'vault' || urlTab === 'mask') {
+        return urlTab;
+      }
+    }
+    return initialSession?.activeTab || 'mask';
+  });
+  const [hubPendingCount, setHubPendingCount] = useState(0);
 
   // Per-project multi-document queue (session-scoped so F5 survives & tab close wipes)
   const [docsByProject, setDocsByProject] = useState<Record<string, ParsedDocument[]>>(() => {
@@ -938,6 +948,14 @@ export function App() {
             <span>字典库</span>
             {glossary.length > 0 && <span className="nav-count">{glossary.length}</span>}
           </button>
+          <button
+            type="button"
+            className={`nav-seg-btn ${activeTab === 'hub' ? 'active' : ''}`}
+            onClick={() => setActiveTab('hub')}
+          >
+            <span>AI 隐私盾</span>
+            {hubPendingCount > 0 && <span className="nav-count warn">{hubPendingCount}</span>}
+          </button>
         </nav>
 
         {/* Right: Offline Status, Theme Toggle & Auto Local AI Trigger */}
@@ -1096,6 +1114,8 @@ export function App() {
             onWipeAll={handleWipeAll}
           />
         )}
+
+        {activeTab === 'hub' && <PrivacyHubView onPendingCountChange={setHubPendingCount} />}
       </main>
 
       <AboutModal open={aboutModalOpen} onClose={() => setAboutModalOpen(false)} />

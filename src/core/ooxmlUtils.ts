@@ -98,6 +98,14 @@ export async function inspectDocPropsMetadata(zip: JSZip): Promise<number> {
   return count;
 }
 
+function getFirstElementChild(el: Element): Element | null {
+  for (let i = 0; i < el.childNodes.length; i++) {
+    const child = el.childNodes[i];
+    if (child && child.nodeType === 1) return child as Element;
+  }
+  return null;
+}
+
 /**
  * Preserve XML structure of docProps/core.xml, app.xml, custom.xml while clearing sensitive text values.
  * Never deletes XML files from the archive so Office never raises repair warnings.
@@ -156,9 +164,10 @@ export async function cleanDocPropsMetadata(
     for (const p of props) {
       const name = p.getAttribute('name') || '';
       if (options.preserveCustomKeys?.has(name)) continue;
-      if (p.firstElementChild) {
-        if ((p.firstElementChild.textContent ?? '').trim().length > 0) {
-          p.firstElementChild.textContent = '';
+      const firstChild = getFirstElementChild(p);
+      if (firstChild) {
+        if ((firstChild.textContent ?? '').trim().length > 0) {
+          firstChild.textContent = '';
           cleaned += 1;
           changed = true;
         }
@@ -199,7 +208,7 @@ export async function writeSnapshotIdToZip(zip: JSZip, snapshotId: string): Prom
       }
     }
     if (targetProp) {
-      const valNode = targetProp.firstElementChild;
+      const valNode = getFirstElementChild(targetProp);
       if (valNode) {
         valNode.textContent = snapshotId;
       } else {

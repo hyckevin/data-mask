@@ -68,9 +68,13 @@ const FAQS = [
     a: '所有文档解析、敏感词识别、本地中文 AI 推理、映射字典存储与加密备份全在你的浏览器内存中完成。首次缓存模型后直接断开网络，全部功能照常运行。',
   },
   {
-    q: 'macOS 离线客户端首次打开提示「无法验证开发者」或「已损坏」怎么办？',
-    a: '并非安装包损坏。因为本项目为个人免费开源软件，暂未向苹果缴纳每年 $99 的开发者公证年费，从浏览器下载时会触发 macOS 首次安全拦截。把 data-mask.app 拖入「应用程序」后，先双击一次并点「完成 / 取消」，然后打开「系统设置 → 隐私与安全性」滑到底部点「仍要打开」即可（无需敲命令）；若个别系统版本未显示该按钮，在系统「终端」粘贴运行下面一行命令并回车即可解决（仅首次需要，后续走内置签名热更新不再提示）：',
+    q: 'Windows / macOS 离线客户端首次打开被系统安全提示拦截怎么办？',
+    a: '并非安装包损坏。因为本项目为个人免费开源软件，暂未向苹果或商业 CA 缴纳高额年度代码签名费：Windows 首次双击如弹「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可（也提供免管理员权限的绿色便携版）；macOS 拖入「应用程序」双击取消后，打开「系统设置 → 隐私与安全性」滑到底部点「仍要打开」即可（仅首次需要，后续走内置 Ed25519 签名热更新不再提示）。',
     cmd: MAC_FIX_CMD,
+  },
+  {
+    q: '能不能把 data-mask 接进 Claude Code、Cursor、Codex 或 Antigravity？',
+    a: '支持！Windows / macOS 离线桌面客户端已内置跨平台「AI 隐私盾」（标准 MCP + 毫秒级薄 Hook）：支持统一开关启停、脱敏前后在本地核对确认后才放行进 AI 上下文，并在审计台实时列出 AI 读过哪些文件、哪些经过脱敏。',
   },
   {
     q: '一个项目有多份 Word / Excel / 纪要，怎么避免代号串号？',
@@ -91,10 +95,18 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showCredits, setShowCredits] = useState(false);
   const [showMacHelp, setShowMacHelp] = useState(false);
+  const isWindowsVisitor =
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+  const [helpOs, setHelpOs] = useState<'windows' | 'macos'>(() =>
+    isWindowsVisitor ? 'windows' : 'macos'
+  );
   const [cmdCopied, setCmdCopied] = useState(false);
   const desktopMode = isDesktopApp();
-  const macPrimaryUrl = buildDownloadUrl({ platform: 'macos', mirror: 'auto' });
-  const macCnUrl = buildDownloadUrl({ platform: 'macos', mirror: 'cn' });
+  const primaryPlatform: 'windows' | 'macos' = isWindowsVisitor ? 'windows' : 'macos';
+  const secondaryPlatform: 'windows' | 'macos' = isWindowsVisitor ? 'macos' : 'windows';
+  const primaryUrl = buildDownloadUrl({ platform: primaryPlatform, mirror: 'auto' });
+  const primaryCnUrl = buildDownloadUrl({ platform: primaryPlatform, mirror: 'cn' });
+  const secondaryUrl = buildDownloadUrl({ platform: secondaryPlatform, mirror: 'auto' });
 
   const copyMacFixCmd = () => {
     navigator.clipboard?.writeText(MAC_FIX_CMD).catch(() => {});
@@ -162,32 +174,52 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
             </button>
             {!desktopMode && (
               <a
-                href={macPrimaryUrl}
+                href={primaryUrl}
                 className="btn btn-ghost btn-lg"
                 style={{ textDecoration: 'none' }}
                 onClick={() =>
                   trackDownload({
-                    platform: 'macos',
+                    platform: primaryPlatform,
                     version: DESKTOP_RELEASE_VERSION,
                     mirror: 'auto',
                   })
                 }
               >
                 <Download size={15} color="var(--trust)" />
-                <span>下载 macOS 离线客户端</span>
+                <span>
+                  {primaryPlatform === 'windows' ? '下载 Windows 离线客户端' : '下载 macOS 离线客户端'}
+                </span>
               </a>
             )}
           </div>
           {!desktopMode && (
             <div className="home-dl-meta">
-              <span>Apple Silicon 独立离线版（物理断网锁 + 免重装热更新）</span>
+              <span>
+                {primaryPlatform === 'windows'
+                  ? 'Windows x64 独立离线版（免管理员安装 · 物理断网 + 内置 AI 隐私盾 MCP）'
+                  : 'Apple Silicon 独立离线版（物理断网锁 + 免重装热更新 + 内置 AI 隐私盾 MCP）'}
+              </span>
               <span aria-hidden="true">·</span>
               <a
-                href={macCnUrl}
+                href={secondaryUrl}
                 className="home-inline-link"
                 onClick={() =>
                   trackDownload({
-                    platform: 'macos',
+                    platform: secondaryPlatform,
+                    version: DESKTOP_RELEASE_VERSION,
+                    mirror: 'auto',
+                  })
+                }
+              >
+                {secondaryPlatform === 'windows' ? '下载 Windows 版 (.exe)' : '下载 macOS 版 (.dmg)'}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href={primaryCnUrl}
+                className="home-inline-link"
+                onClick={() =>
+                  trackDownload({
+                    platform: primaryPlatform,
                     version: DESKTOP_RELEASE_VERSION,
                     mirror: 'cn',
                   })
@@ -199,7 +231,10 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
               <button
                 type="button"
                 className="home-inline-link"
-                onClick={() => setShowMacHelp(true)}
+                onClick={() => {
+                  setHelpOs(primaryPlatform);
+                  setShowMacHelp(true);
+                }}
               >
                 首次打开被拦截？看 2 步解决方法
               </button>
@@ -547,7 +582,7 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 <Terminal size={16} color="var(--accent)" />
-                <strong style={{ fontSize: 15.5 }}>macOS 首次打开被系统拦截怎么办？</strong>
+                <strong style={{ fontSize: 15.5 }}>首次打开被系统拦截怎么办？</strong>
               </div>
               <button
                 type="button"
@@ -559,37 +594,77 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
               </button>
             </div>
 
-            <div className="mac-help-callout">
-              <strong>安装包完好无损。</strong>
-              本项目为个人免费开源软件，暂未向苹果缴纳每年 $99 的开发者公证年费；浏览器下载的未公证应用会被 macOS 触发首次安全提示（「无法验证开发者」或「已损坏」），完整源码已在 GitHub 公开可审查。
-            </div>
-
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>
-              方法一（推荐 · 无需命令行）
-            </div>
-            <ol className="mac-help-steps">
-              <li>
-                打开 <code>.dmg</code> 将 <code>data-mask.app</code> 拖入 <strong>「应用程序（Applications）」</strong>，双击一次后点弹窗里的 <strong>「完成 / 取消」</strong>（切勿点移到废纸篓）；
-              </li>
-              <li>
-                打开 macOS <strong>「系统设置 → 隐私与安全性」</strong>，拉到最底部找到 <code>data-mask</code> 的拦截记录，点击 <strong>「仍要打开」</strong> 并输入锁屏密码即可。
-              </li>
-            </ol>
-
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', paddingTop: 2 }}>
-              方法二（若系统设置未出现「仍要打开」按钮）
-            </div>
-            <p className="panel-card-desc" style={{ margin: 0, fontSize: 12.5 }}>
-              按 <code>⌘ + 空格</code> 打开系统自带的 <strong>「终端（Terminal）」</strong>，复制粘贴下面一行命令并回车，清除浏览器下载隔离标记后即可正常双击打开：
-            </p>
-
-            <div className="mac-cmd-box">
-              <code className="mono">{MAC_FIX_CMD}</code>
-              <button type="button" className="btn btn-primary btn-sm" onClick={copyMacFixCmd}>
-                {cmdCopied ? <Check size={13} /> : <Copy size={13} />}
-                <span>{cmdCopied ? '已复制' : '一键复制'}</span>
+            <div className="nav-seg" role="tablist" aria-label="选择操作系统">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={helpOs === 'windows'}
+                className={`nav-seg-btn ${helpOs === 'windows' ? 'active' : ''}`}
+                onClick={() => setHelpOs('windows')}
+              >
+                Windows（SmartScreen）
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={helpOs === 'macos'}
+                className={`nav-seg-btn ${helpOs === 'macos' ? 'active' : ''}`}
+                onClick={() => setHelpOs('macos')}
+              >
+                macOS（Apple Silicon）
               </button>
             </div>
+
+            {helpOs === 'windows' ? (
+              <>
+                <div className="mac-help-callout">
+                  <strong>安装包完好无损。</strong>
+                  本项目为个人免费开源软件，暂未购买每年数百美元的商业 EV 代码签名证书，Windows 浏览器下载的未签名安装包会触发首次 SmartScreen 蓝色提醒；完整源码已在 GitHub 公开可审查。
+                </div>
+                <ol className="mac-help-steps">
+                  <li>
+                    双击下载的 <code>data-mask-setup.exe</code>（或单文件绿色便携版 <code>portable.exe</code>，均无需管理员权限），出现蓝色提示「Windows 已保护你的电脑」时，点击文字链接 <strong>「更多信息」</strong>；
+                  </li>
+                  <li>
+                    在下方展开的按钮中点击 <strong>「仍要运行」</strong> 即可完成启动。如公司电脑策略严格禁止运行未签名 <code>.exe</code>，可直接使用当前网页版（同样纯本地、拔网线可跑）。
+                  </li>
+                </ol>
+              </>
+            ) : (
+              <>
+                <div className="mac-help-callout">
+                  <strong>安装包完好无损。</strong>
+                  本项目为个人免费开源软件，暂未向苹果缴纳每年 $99 的开发者公证年费；浏览器下载的未公证应用会被 macOS 触发首次安全提示（「无法验证开发者」或「已损坏」），完整源码已在 GitHub 公开可审查。
+                </div>
+
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)' }}>
+                  方法一（推荐 · 无需命令行）
+                </div>
+                <ol className="mac-help-steps">
+                  <li>
+                    打开 <code>.dmg</code> 将 <code>data-mask.app</code> 拖入 <strong>「应用程序（Applications）」</strong>，双击一次后点弹窗里的 <strong>「完成 / 取消」</strong>（切勿点移到废纸篓）；
+                  </li>
+                  <li>
+                    打开 macOS <strong>「系统设置 → 隐私与安全性」</strong>，拉到最底部找到 <code>data-mask</code> 的拦截记录，点击 <strong>「仍要打开」</strong> 并输入锁屏密码即可。
+                  </li>
+                </ol>
+
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-1)', paddingTop: 2 }}>
+                  方法二（若系统设置未出现「仍要打开」按钮）
+                </div>
+                <p className="panel-card-desc" style={{ margin: 0, fontSize: 12.5 }}>
+                  按 <code>⌘ + 空格</code> 打开系统自带的 <strong>「终端（Terminal）」</strong>，复制粘贴下面一行命令并回车，清除浏览器下载隔离标记后即可正常双击打开：
+                </p>
+
+                <div className="mac-cmd-box">
+                  <code className="mono">{MAC_FIX_CMD}</code>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={copyMacFixCmd}>
+                    {cmdCopied ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{cmdCopied ? '已复制' : '一键复制'}</span>
+                  </button>
+                </div>
+              </>
+            )}
 
             <p className="panel-card-desc" style={{ margin: 0, fontSize: 12 }}>
               仅首次安装需要操作一次；后续版本更新均通过客户端内 Ed25519 签名热更新完成，不再触发系统拦截。

@@ -4,6 +4,7 @@
 # Dependencies & Build
 node_modules/
 dist/
+dist-hub/
 /build/
 .vite/
 public/ort/

@@ -1,13 +1,15 @@
 {
   "name": "@data-mask/desktop",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
     "prepare:assets": "node scripts/prepare-assets.mjs",
+    "prepare:assets:win": "node scripts/prepare-assets.mjs --win",
     "dev": "electron .",
-    "dist:mac": "node scripts/prepare-assets.mjs && electron-builder --mac dmg --arm64 --config.artifactName='data-mask-${version}-${arch}.dmg'"
+    "dist:mac": "node scripts/prepare-assets.mjs && electron-builder --mac dmg --arm64 --config.artifactName='data-mask-${version}-${arch}.dmg'",
+    "dist:win": "node scripts/prepare-assets.mjs --win && electron-builder --win nsis portable --x64"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -32,6 +34,10 @@
       {
         "from": "staged/web",
         "to": "web"
+      },
+      {
+        "from": "staged/hub",
+        "to": "hub"
       }
     ],
     "mac": {
@@ -40,10 +46,42 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "identity": null
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "data-mask",
+      "artifactName": "data-mask-${version}-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "data-mask-${version}-${arch}-portable.${ext}"
     }
   }
 }
