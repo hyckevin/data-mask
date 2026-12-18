@@ -21,7 +21,7 @@ jobs:
             label: Windows x64 (NSIS + Portable)
             script: dist:win
             artifact_glob: 'desktop/release/data-mask-*.exe'
-          - os: macos-14
+          - os: macos-latest
             label: macOS Apple Silicon (arm64 DMG)
             script: dist:mac
             artifact_glob: 'desktop/release/data-mask-*.dmg'
