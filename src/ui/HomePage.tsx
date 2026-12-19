@@ -6,6 +6,15 @@ import { BrandIcon } from './BrandIcon';
 import { AboutModal, AUTHOR_GITHUB_URL, BrandSignature } from './BrandSignature';
 
 const MAC_FIX_CMD = 'xattr -cr /Applications/data-mask.app';
+const WIN_PORTABLE_URL =
+  'https://files.aigcto.cc/releases/data-mask/1.1.0/data-mask-1.1.0-x64-portable.exe';
+const CLI_HUB_CMD =
+  'pnpm run build:hub && node dist-hub/cli.mjs connect claude-code';
+const RELEASE_CHECKSUMS = {
+  winSetup: 'c1dd49183a0830a0c8807d6dac2fd1ef6482e039f2412231e7b21e8c88404929',
+  winPortable: '26c6d6ae8ca857e7f1f8833f033eb0042d767250fcd20bad3aa0188c452735b1',
+  macDmg: '5efa49f34c62e988216d80e4762e60a36d8aac5b72e35bafe8fcd11db7cfcf7e',
+} as const;
 
 interface HomePageProps {
   onEnterWorkbench: () => void;
@@ -101,12 +110,25 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
     isWindowsVisitor ? 'windows' : 'macos'
   );
   const [cmdCopied, setCmdCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const desktopMode = isDesktopApp();
   const primaryPlatform: 'windows' | 'macos' = isWindowsVisitor ? 'windows' : 'macos';
   const secondaryPlatform: 'windows' | 'macos' = isWindowsVisitor ? 'macos' : 'windows';
   const primaryUrl = buildDownloadUrl({ platform: primaryPlatform, mirror: 'auto' });
   const primaryCnUrl = buildDownloadUrl({ platform: primaryPlatform, mirror: 'cn' });
   const secondaryUrl = buildDownloadUrl({ platform: secondaryPlatform, mirror: 'auto' });
+  const winPrimaryUrl = buildDownloadUrl({ platform: 'windows', mirror: 'auto' });
+  const winCnUrl = buildDownloadUrl({ platform: 'windows', mirror: 'cn' });
+  const macPrimaryUrl = buildDownloadUrl({ platform: 'macos', mirror: 'auto' });
+  const macCnUrl = buildDownloadUrl({ platform: 'macos', mirror: 'cn' });
+
+  const copyTextWithKey = (key: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((curr) => (curr === key ? null : curr));
+    }, 1800);
+  };
 
   const copyMacFixCmd = () => {
     navigator.clipboard?.writeText(MAC_FIX_CMD).catch(() => {});
@@ -130,6 +152,7 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
         <nav style={{ display: 'flex', alignItems: 'center', gap: 26, fontSize: 13.5, color: 'var(--text-2)' }}>
           <a href="#preview">工作台</a>
           <a href="#layers">机制</a>
+          {!desktopMode && <a href="#download">下载客户端</a>}
           <a href="#faq">问答</a>
         </nav>
 
@@ -212,6 +235,10 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
                 }
               >
                 {secondaryPlatform === 'windows' ? '下载 Windows 版 (.exe)' : '下载 macOS 版 (.dmg)'}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="#download" className="home-inline-link">
+                全部版本与绿色便携版
               </a>
               <span aria-hidden="true">·</span>
               <a
@@ -495,7 +522,264 @@ export function HomePage({ onEnterWorkbench, onLaunchDemo, isOnline, theme, onTo
           </div>
         </section>
 
-        {/* 4. Concise 3-Question FAQ */}
+        {/* 4. Dedicated Offline Clients & AI Privacy Shield Download Center */}
+        {!desktopMode && (
+          <section className="home-sec" id="download">
+            <div className="home-sec-head">
+              <div>
+                <h2 className="home-sec-title">离线客户端下载中心</h2>
+                <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-2)' }}>
+                  物理断网锁（0 外连、0 统计）· 本地 AI 模型永久落盘 · 内置跨平台 AI 隐私盾（MCP + 人工放行门）
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span className="home-dl-badge">当前版本 v{DESKTOP_RELEASE_VERSION}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setHelpOs(primaryPlatform);
+                    setShowMacHelp(true);
+                  }}
+                >
+                  首次打开被拦截？看 2 步解决方法
+                </button>
+              </div>
+            </div>
+
+            <div className="home-dl-grid">
+              {/* Card 1: Windows (Setup + Single-File Portable) */}
+              <div className={`home-dl-card ${isWindowsVisitor ? 'featured' : ''}`}>
+                <div className="home-dl-card-head">
+                  <div>
+                    <h3 className="home-dl-card-title">Windows 离线版（x64）</h3>
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 3 }}>
+                      Windows 10 / 11 · 免管理员权限
+                    </div>
+                  </div>
+                  <span className={`home-dl-badge ${isWindowsVisitor ? 'accent' : ''}`}>
+                    {isWindowsVisitor ? '当前系统推荐' : '88 MB'}
+                  </span>
+                </div>
+
+                <p className="home-dl-desc">
+                  提供<strong>常规安装版</strong>与<strong>单文件绿色便携版</strong>（免安装、拷进 U 盘双击即用），均内置物理断网锁、Ed25519 签名热更新与 AI 隐私盾。
+                </p>
+
+                <div className="home-dl-actions">
+                  <a
+                    href={winPrimaryUrl}
+                    className="btn btn-primary"
+                    onClick={() =>
+                      trackDownload({
+                        platform: 'windows',
+                        version: DESKTOP_RELEASE_VERSION,
+                        mirror: 'auto',
+                      })
+                    }
+                  >
+                    <Download size={15} />
+                    <span>下载 Windows 安装版（Setup · 88 MB）</span>
+                  </a>
+                  <a
+                    href={WIN_PORTABLE_URL}
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      trackDownload({
+                        platform: 'windows',
+                        version: DESKTOP_RELEASE_VERSION,
+                        mirror: 'r2',
+                      })
+                    }
+                  >
+                    <Download size={14} color="var(--accent)" />
+                    <span>下载单文件绿色便携版（Portable · 88 MB）</span>
+                  </a>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
+                  <a
+                    href={winCnUrl}
+                    className="home-inline-link"
+                    onClick={() =>
+                      trackDownload({
+                        platform: 'windows',
+                        version: DESKTOP_RELEASE_VERSION,
+                        mirror: 'cn',
+                      })
+                    }
+                  >
+                    备用线路
+                  </a>
+                  <button
+                    type="button"
+                    className="home-inline-link"
+                    onClick={() => {
+                      setHelpOs('windows');
+                      setShowMacHelp(true);
+                    }}
+                  >
+                    SmartScreen 2 步放行
+                  </button>
+                </div>
+
+                <div className="home-dl-sha mono">
+                  <div className="home-dl-sha-row">
+                    <span className="home-dl-sha-code" title={RELEASE_CHECKSUMS.winSetup}>
+                      安装版 SHA-256: {RELEASE_CHECKSUMS.winSetup.slice(0, 14)}…
+                    </span>
+                    <button
+                      type="button"
+                      className="home-inline-link"
+                      onClick={() => copyTextWithKey('winSetup', RELEASE_CHECKSUMS.winSetup)}
+                    >
+                      {copiedKey === 'winSetup' ? '已复制' : '复制'}
+                    </button>
+                  </div>
+                  <div className="home-dl-sha-row">
+                    <span className="home-dl-sha-code" title={RELEASE_CHECKSUMS.winPortable}>
+                      绿色版 SHA-256: {RELEASE_CHECKSUMS.winPortable.slice(0, 14)}…
+                    </span>
+                    <button
+                      type="button"
+                      className="home-inline-link"
+                      onClick={() => copyTextWithKey('winPortable', RELEASE_CHECKSUMS.winPortable)}
+                    >
+                      {copiedKey === 'winPortable' ? '已复制' : '复制'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: macOS Apple Silicon */}
+              <div className={`home-dl-card ${!isWindowsVisitor ? 'featured' : ''}`}>
+                <div className="home-dl-card-head">
+                  <div>
+                    <h3 className="home-dl-card-title">macOS 离线版（Apple Silicon）</h3>
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 3 }}>
+                      M1 / M2 / M3 / M4 · .dmg
+                    </div>
+                  </div>
+                  <span className={`home-dl-badge ${!isWindowsVisitor ? 'accent' : ''}`}>
+                    {!isWindowsVisitor ? '当前系统推荐' : '110 MB'}
+                  </span>
+                </div>
+
+                <p className="home-dl-desc">
+                  专为 Apple Silicon 优化，支持 WebGPU 深度档本地大模型永久落盘缓存与 Ed25519 增量热更新，首次打开后永久免拦截。
+                </p>
+
+                <div className="home-dl-actions">
+                  <a
+                    href={macPrimaryUrl}
+                    className="btn btn-primary"
+                    onClick={() =>
+                      trackDownload({
+                        platform: 'macos',
+                        version: DESKTOP_RELEASE_VERSION,
+                        mirror: 'auto',
+                      })
+                    }
+                  >
+                    <Download size={15} />
+                    <span>下载 macOS 离线版（.dmg · 110 MB）</span>
+                  </a>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
+                  <a
+                    href={macCnUrl}
+                    className="home-inline-link"
+                    onClick={() =>
+                      trackDownload({
+                        platform: 'macos',
+                        version: DESKTOP_RELEASE_VERSION,
+                        mirror: 'cn',
+                      })
+                    }
+                  >
+                    备用线路
+                  </a>
+                  <button
+                    type="button"
+                    className="home-inline-link"
+                    onClick={() => {
+                      setHelpOs('macos');
+                      setShowMacHelp(true);
+                    }}
+                  >
+                    macOS 首次拦截 2 步放行
+                  </button>
+                </div>
+
+                <div className="home-dl-sha mono">
+                  <div className="home-dl-sha-row">
+                    <span className="home-dl-sha-code" title={RELEASE_CHECKSUMS.macDmg}>
+                      DMG SHA-256: {RELEASE_CHECKSUMS.macDmg.slice(0, 14)}…
+                    </span>
+                    <button
+                      type="button"
+                      className="home-inline-link"
+                      onClick={() => copyTextWithKey('macDmg', RELEASE_CHECKSUMS.macDmg)}
+                    >
+                      {copiedKey === 'macDmg' ? '已复制' : '复制'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Cross-Client AI Privacy Shield & Web Fallback */}
+              <div className="home-dl-card">
+                <div className="home-dl-card-head">
+                  <div>
+                    <h3 className="home-dl-card-title">AI 工具接入 &amp; 网页兜底</h3>
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)', marginTop: 3 }}>
+                      MCP · Claude / Cursor / Codex / AGY
+                    </div>
+                  </div>
+                  <span className="home-dl-badge">全平台</span>
+                </div>
+
+                <p className="home-dl-desc">
+                  左侧 Windows / macOS 桌面版均已内置「AI 隐私盾」一键接入；开发者也可直接用开源 CLI 接进任意 AI 客户端。公司电脑禁装 <code>.exe</code> 时，直接用当前网页版同样纯本地。
+                </p>
+
+                <div className="home-dl-actions">
+                  <button type="button" className="btn btn-ghost" onClick={onEnterWorkbench}>
+                    <ArrowRight size={14} />
+                    <span>直接使用纯本地网页工作台</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-subtle"
+                    onClick={() => copyTextWithKey('cli', CLI_HUB_CMD)}
+                  >
+                    {copiedKey === 'cli' ? <Check size={14} color="var(--trust)" /> : <Copy size={14} />}
+                    <span>{copiedKey === 'cli' ? '已复制 CLI 接入命令' : '复制开源 CLI / MCP 启动命令'}</span>
+                  </button>
+                </div>
+
+                <div className="home-dl-sha mono">
+                  <div className="home-dl-sha-row">
+                    <span className="home-dl-sha-code" title={CLI_HUB_CMD}>
+                      {CLI_HUB_CMD}
+                    </span>
+                    <a
+                      href={AUTHOR_GITHUB_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="home-inline-link"
+                    >
+                      GitHub
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 5. Concise FAQ */}
         <section className="home-sec" id="faq" style={{ borderBottom: 0 }}>
           <h2 className="home-sec-title" style={{ marginBottom: 16 }}>
             常见问题
